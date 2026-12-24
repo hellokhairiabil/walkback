@@ -1,6 +1,6 @@
 # Walkback
 
-Versi: 0.0.2 (prototipe)
+Versi: 0.0.3 (prototipe)
 
 Walkback itu istilah misi Apollo: batas sejauh mana astronot boleh pergi, dihitung dari sisa bekal di ranselnya, supaya masih bisa jalan kaki pulang.
 

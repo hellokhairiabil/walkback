@@ -101,7 +101,9 @@ with sync_playwright() as p:
     pesan = lambda page: page.locator('#tunggu').inner_text()
     page = buka(b, LAYAR['hp biasa'], hook=False, init='HTMLCanvasElement.prototype.getContext = ((f) => function (t, ...a) { return /webgl/.test(t) ? null : f.call(this, t, ...a); })(HTMLCanvasElement.prototype.getContext)')
     page.wait_for_function('document.getElementById("tunggu").textContent.includes("3D")', timeout=60000)
-    cek('Tanpa 3D: pesannya jelas dan nggak nyebut HP', pesan(page).startswith('Browser ini nggak bisa nampilin 3D.')); page.context.close()
+    cek('Tanpa 3D: pesannya jelas dan nggak nyebut HP', pesan(page).startswith('Browser ini nggak bisa nampilin 3D.'))
+    tepi = page.evaluate('() => { const r = document.createRange(); r.selectNodeContents(document.getElementById("tunggu")); const b = r.getBoundingClientRect(); return [b.left, innerWidth - b.right]; }')
+    cek('Pesan: di tengah, nggak nempel pinggir', min(tepi) >= 24 and abs(tepi[0] - tepi[1]) < 2, f'{tepi[0]:.0f} dan {tepi[1]:.0f} px'); simpan(page, 'pesan'); page.context.close()
 
     page = b.new_context(viewport={'width': 390, 'height': 760}).new_page(); tahan = []
     page.route('**/fonts.g*/**', lambda r: r.abort()); page.route('**/three.js', lambda r: tahan.append(r)); page.goto(URL, wait_until='commit'); page.wait_for_timeout(1500)
