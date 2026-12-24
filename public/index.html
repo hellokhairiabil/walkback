@@ -6,7 +6,10 @@
     <title>Walkback</title>
     <meta name="description" content="Berdiri di Bulan dan lihat Bumi seukuran aslinya. Prototipe game astronot di HP." />
     <meta name="theme-color" content="#000000" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%232f7fe0'/%3E%3Cpath d='M9.6 15.8a7 7 0 0 0 12.8 0c-3.6 1.7-9.2 1.7-12.8 0z' fill='%23051225'/%3E%3Cpath d='M0 25c8-2.6 24-2.6 32 0v0a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z' fill='%23a9a59b'/%3E%3C/svg%3E" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%232f7fe0'/%3E%3Cpath d='M9.6 15.8a7 7 0 0 0 12.8 0c-3.6 1.7-9.2 1.7-12.8 0z' fill='%23051225'/%3E%3Cpath d='M0 25c8-2.6 24-2.6 32 0v0a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z' fill='%23a9a59b'/%3E%3C/svg%3E"
+    />
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet" />
     <style>
       :root {
@@ -209,9 +212,12 @@
     <script>
       addEventListener(
         'error',
-        () => {
-          const t = document.getElementById('tunggu');
-          if (!document.body.classList.contains('siap')) t.textContent = 'HP ini belum bisa nampilin 3D-nya.';
+        (e) => {
+          if (document.body.classList.contains('siap') || (e.target !== window && e.target.tagName !== 'SCRIPT')) return; // font gagal nggak masalah
+          document.getElementById('tunggu').textContent =
+            e.target === window
+              ? 'Browser ini nggak bisa nampilin 3D. Coba buka di HP, pakai Chrome atau Safari terbaru.'
+              : 'Gagal dimuat. Cek internetnya, terus buka lagi.';
         },
         true,
       );

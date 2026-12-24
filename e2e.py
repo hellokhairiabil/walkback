@@ -98,9 +98,16 @@ with sync_playwright() as p:
     for _ in range(12): jalan(page, 0.3); tinggi.add(round(info(page)['camY'], 5))
     cek('Kurangi gerakan: tanpa intro, kamera diem', abs(info(page)['yaw'] - awal['yaw']) < 0.01 and len(tinggi) == 1); page.context.close()
 
+    pesan = lambda page: page.locator('#tunggu').inner_text()
     page = buka(b, LAYAR['hp biasa'], hook=False, init='HTMLCanvasElement.prototype.getContext = ((f) => function (t, ...a) { return /webgl/.test(t) ? null : f.call(this, t, ...a); })(HTMLCanvasElement.prototype.getContext)')
     page.wait_for_function('document.getElementById("tunggu").textContent.includes("3D")', timeout=60000)
-    cek('Tanpa 3D: ada pesan yang jelas', page.locator('#tunggu').inner_text() == 'HP ini belum bisa nampilin 3D-nya.'); page.context.close()
+    cek('Tanpa 3D: pesannya jelas dan nggak nyebut HP', pesan(page).startswith('Browser ini nggak bisa nampilin 3D.')); page.context.close()
+
+    page = b.new_context(viewport={'width': 390, 'height': 760}).new_page(); tahan = []
+    page.route('**/fonts.g*/**', lambda r: r.abort()); page.route('**/three.js', lambda r: tahan.append(r)); page.goto(URL, wait_until='commit'); page.wait_for_timeout(1500)
+    cek('Font gagal, sisanya masih dimuat: tetap bilang lagi nyiapin', pesan(page) == 'Nyiapin Bulan…', pesan(page))
+    tahan[0].abort(); page.wait_for_timeout(500)
+    cek('Internet putus pas dimuat: disuruh cek internet', pesan(page).startswith('Gagal dimuat.'), pesan(page)); page.context.close()
 
     page = buka(b, (300, 560), hook=False); page.wait_for_selector('body.siap', timeout=90000); page.wait_for_timeout(6000)
     cek('Jalan normal tanpa alat tes: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close(); b.close()
