@@ -200,6 +200,20 @@ test('lari nyenggol batu = jatuh, jalan pelan nggak, kerikil nggak ada di daftar
   assert.ok(S.x < -6.4, 'kegeser lewat samping batu, nggak nyangkut');
   assert.ok(mapOf(1).rocks.every((o) => o.r >= C.tripRock));
 });
+test('nyerempet batu sambil jalan nggak nambah laju, dari sudut mana pun', () => {
+  for (let s = -0.45; s <= 0.45; s += 0.03) {
+    const m = flat();
+    put(m, -3, s, 0.35);
+    const S = R.newRound(m);
+    let top = 0;
+    run(S, () => ((top = Math.max(top, Math.hypot(S.vx, S.vz))), W), 8);
+    assert.ok(top < C.walk + 0.01, `geser ${s.toFixed(2)} m: ${top.toFixed(2)} m/detik`);
+  }
+});
+test('yang cuma jalan kaki nggak pernah jatuh', () => {
+  for (const k of ['jalan terus, kawah dekat', 'jalan terus, kawah tengah', 'jalan terus, kawah jauh'])
+    assert.equal(all(k).filter((e) => e.falls).length, 0, k);
+});
 test('batu bisa dilompatin, asal waktunya pas', () => {
   const leap = (from) => {
     const m = flat();

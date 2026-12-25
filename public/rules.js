@@ -408,6 +408,9 @@ export function step(S, I, dt, C = CFG) {
         const side = S.vx * -nz + S.vz * nx >= 0 ? 1 : -1;
         S.vx += nx * hit - nz * side * hit * 0.8;
         S.vz += nz * hit + nx * side * hit * 0.8;
+        const k = Math.min(1, v / Math.hypot(S.vx, S.vz)); // geserannya nggak boleh nambah laju, nanti orang jalan kaki ikut kesandung
+        S.vx *= k;
+        S.vz *= k;
       }
     }
     if (!S.air) S.alt = ground(map, S.x, S.z);
