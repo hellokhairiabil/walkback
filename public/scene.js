@@ -1,27 +1,8 @@
 // Semua gambar 3D Walkback. Aturan mainnya di rules.js, kendali dan layarnya di app.js.
 import * as T from './three.js';
+import { TIMES } from './langit.js';
 import { AREA, LANDER, POLE, clamp, fbm, ground, hash, noise, plain, smooth } from './rules.js';
 
-// Mare Crisium 17 LU 62 BT, dua waktu. Dihitung dari posisi Bumi, Bulan, dan Matahari (alat/langit.mjs). x timur, y atas, z selatan.
-// axis: arah kutub utara Bumi, lon0: arah titik khatulistiwa di bujur 0, deg: lebar Bumi di langit
-const TIMES = {
-  // 17 Agustus 2045 jam 15.30 WIB
-  siang: {
-    sun: [0.88164, 0.45105, 0.13881],
-    earth: [-0.81495, 0.57604, 0.06342],
-    axis: [0.06071, 0.62725, -0.77644],
-    lon0: [0.16836, 0.7603, 0.62738],
-    deg: 1.954,
-  },
-  // 15 Juni 2026 jam 11.07 WIB: di Bumi lagi bulan mati, jadi dari sini Buminya purnama, pas di depan pusat Bima Sakti
-  malam: {
-    sun: [0.88474, -0.43794, -0.15951],
-    earth: [-0.87554, 0.41916, 0.2403],
-    axis: [0.30696, 0.063, -0.94963],
-    lon0: [0.02238, 0.99705, 0.07338],
-    deg: 2.048,
-  },
-};
 const SUN = new T.Vector3(),
   EARTH = new T.Vector3(),
   LIGHT = new T.Vector3(); // yang nerangin tanah: siang Matahari, malam Bumi
@@ -907,47 +888,23 @@ const ghostMoon = new T.Group();
   sky.add(ghostMoon);
 }
 
-// ---------- langit malam: diunduh pas pertama kali dibutuhin ----------
+// ---------- bintang: selalu ada di tempat aslinya, yang berubah mata kamu ----------
+// uLimit: bintang paling redup yang lagi kelihatan (magnitudo, makin gede makin redup). uGlow: terangnya Bima Sakti.
 // Bima Sakti: ESA/Gaia/DPAC, CC BY-SA 3.0 IGO. Bintang: katalog Hipparcos, 8 byte per bintang (arah x y z, terang, warna).
-const starU = { uMap: { value: null }, uOn: { value: 0 }, uPx: { value: 1 }, uZoom: { value: 1 } };
-let nightSky = null;
-function loadNight() {
-  if (nightSky) return;
-  nightSky = new T.Group();
-  sky.add(nightSky);
-  const show = (m, order) => {
-    m.frustumCulled = false;
-    m.renderOrder = order;
-    nightSky.add(m);
-  };
-  new T.TextureLoader().load('./bima-sakti.webp', (t) => {
-    Object.assign(t, {
-      colorSpace: T.SRGBColorSpace,
-      wrapS: T.RepeatWrapping,
-      minFilter: T.LinearFilter,
-      generateMipmaps: false,
-    });
-    starU.uMap.value = t;
-    show(
-      new T.Mesh(
-        new T.SphereGeometry(2500, 48, 24),
-        new T.ShaderMaterial({
-          side: T.BackSide,
-          depthWrite: false,
-          uniforms: starU,
-          vertexShader:
-            'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `varying vec3 vD; uniform sampler2D uMap; uniform float uOn; void main() { vec3 d = normalize(vD);
-          vec3 c = texture2D(uMap, vec2(fract(atan(d.x, -d.z) / 6.2831853), (degrees(asin(d.y)) + 8.0) / 98.0)).rgb;
-          gl_FragColor = vec4(c * uOn, 1.0);
-          #include <colorspace_fragment>
-          gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 200.0;
-        }`,
-        }),
-      ),
-      -2,
-    );
-  });
+const starU = { uMap: { value: null }, uGlow: { value: 0 }, uLimit: { value: 0 }, uPx: { value: 1 } };
+const stars = new T.Group(),
+  milky = new T.Group();
+stars.matrixAutoUpdate = false;
+sky.add(milky, stars);
+const show = (parent, m, order) => {
+  m.frustumCulled = false;
+  m.renderOrder = order;
+  parent.add(m);
+};
+let asked = false;
+function loadStars() {
+  if (asked) return;
+  asked = true;
   fetch('./bintang.bin')
     .then((r) => r.arrayBuffer())
     .then((buf) => {
@@ -964,6 +921,7 @@ function loadNight() {
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
       g.setAttribute('star', new T.BufferAttribute(star, 2));
       show(
+        stars,
         new T.Points(
           g,
           new T.ShaderMaterial({
@@ -971,11 +929,14 @@ function loadNight() {
             depthWrite: false,
             blending: T.AdditiveBlending,
             uniforms: starU,
-            vertexShader: `attribute vec2 star; uniform float uPx, uOn, uZoom; varying vec3 vC;
-            void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); float f = uZoom * pow(10.0, -0.4 * star.x), b = star.y;
+            // warna cuma kebaca di bintang yang terang, yang redup kelihatan putih. Mata emang gitu
+            vertexShader: `attribute vec2 star; uniform float uPx, uLimit; varying vec3 vC;
+            void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              float f = pow(10.0, -0.4 * star.x), b = star.y, seen = 1.0 - smoothstep(uLimit - 1.1, uLimit + 0.5, star.x);
+              if (seen <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
               gl_PointSize = uPx * (1.5 + 5.0 * pow(f, 0.3));
               vec3 c = b < 0.4 ? mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.98, 0.95), (b + 0.4) / 0.8) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.7, 0.42), clamp((b - 0.4) / 1.4, 0.0, 1.0));
-              vC = c * uOn * min(2.6 * pow(f, 0.42), 1.7); }`,
+              vC = mix(c, vec3(0.94, 0.97, 1.0), smoothstep(2.0, 4.5, star.x)) * seen * min(2.6 * pow(f, 0.42), 1.7); }`,
             fragmentShader: `varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
               gl_FragColor = vec4(vC * (exp(-r * r * 9.0) + 0.12 * exp(-r * r * 2.5)) * smoothstep(1.0, 0.7, r), 1.0);
               #include <colorspace_fragment>
@@ -987,6 +948,68 @@ function loadNight() {
     })
     .catch(() => {}); // internet putus: langitnya hitam polos, gamenya tetap jalan
 }
+function loadMilky() {
+  if (milky.asked) return;
+  milky.asked = true;
+  new T.TextureLoader().load('./bima-sakti.webp', (t) => {
+    Object.assign(t, {
+      colorSpace: T.SRGBColorSpace,
+      wrapS: T.RepeatWrapping,
+      minFilter: T.LinearFilter,
+      generateMipmaps: false,
+    });
+    starU.uMap.value = t;
+    show(
+      milky,
+      new T.Mesh(
+        new T.SphereGeometry(2500, 48, 24),
+        new T.ShaderMaterial({
+          side: T.BackSide,
+          depthWrite: false,
+          uniforms: starU,
+          vertexShader:
+            'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          // di gelap, mata hampir nggak bisa lihat warna
+          fragmentShader: `varying vec3 vD; uniform sampler2D uMap; uniform float uGlow; void main() { vec3 d = normalize(vD);
+          vec3 c = texture2D(uMap, vec2(fract(atan(d.x, -d.z) / 6.2831853), (degrees(asin(d.y)) + 8.0) / 98.0)).rgb;
+          c = mix(vec3(0.9, 0.96, 1.05) * dot(c, vec3(0.3, 0.5, 0.2)), c, 0.3);
+          gl_FragColor = vec4(c * uGlow, 1.0);
+          #include <colorspace_fragment>
+          gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 200.0;
+        }`,
+        }),
+      ),
+      -2,
+    );
+  });
+}
+// matanya ada di bayangan modul? Ditarik garis dari mata ke Matahari
+let shade = 0;
+function shaded(x, y, z) {
+  const l = Math.hypot(SUN.x, SUN.z),
+    dx = LANDER.x - x,
+    dz = LANDER.z - z,
+    ahead = (dx * SUN.x + dz * SUN.z) / l,
+    side = Math.abs(dx * SUN.z - dz * SUN.x) / l,
+    h = y + (ahead * SUN.y) / l;
+  return ahead > 0 && !night ? smooth(2.3, 1.9, side) * smooth(5.8, 5.2, h) * smooth(0.9, 1.3, h) : 0;
+}
+function adapt(v, dt) {
+  shade = shaded(v.x, v.y, v.z);
+  const [ex, ey] = skyPoint('bumi'),
+    front = p3.z < 1,
+    // yang bikin silau: tanah yang masuk pandangan, dan malam-malam juga Buminya
+    soil = smooth(3, -5, v.pitch - v.fov / 2),
+    earthlight = front ? smooth(1.3, 1, Math.max(Math.abs((2 * ex) / W - 1), Math.abs((2 * ey) / H - 1))) : 0,
+    to = night ? 6.8 - 2.3 * Math.max(soil, earthlight) : -3 + 6 * shade * (1 - soil),
+    e = starU.uLimit.value;
+  // silau langsung kerasa, biasa gelap butuh waktu. Aslinya belasan menit, di sini belasan detik
+  starU.uLimit.value += (to - e) * (1 - Math.exp(-dt / (to < e ? 0.35 : e < 4.4 ? 1.1 : 6)));
+  starU.uGlow.value = night ? 0.4 * smooth(5, 6.6, starU.uLimit.value) : 0;
+  stars.visible = starU.uLimit.value > -1.6;
+  milky.visible = starU.uGlow.value > 0;
+}
+export const inShade = () => shade > 0.8;
 
 // ---------- dipanggil dari app.js ----------
 export function setTime(name) {
@@ -1024,9 +1047,12 @@ export function setTime(name) {
   daySky.glare.lookAt(0, 0, 0);
   daySky.disc.position.copy(SUN).multiplyScalar(far * 0.99);
   daySky.disc.lookAt(0, 0, 0);
-  if (night) loadNight();
-  if (nightSky) nightSky.visible = night;
-  starU.uOn.value = 0; // bintangnya nongol pelan-pelan, kayak mata yang baru biasa gelap
+  loadStars();
+  if (night) loadMilky();
+  const [a, b, c] = t.frame;
+  stars.matrix.set(...a, 0, ...b, 0, ...c, 0, 0, 0, 0, 1);
+  stars.matrixWorldNeedsUpdate = true;
+  starU.uLimit.value = 0;
 
   // cahaya di tanah
   shared.uLight.value.set(...(night ? [0.42, 0.5, 0.61] : [1.62, 1.56, 1.47]));
@@ -1116,8 +1142,7 @@ export function place(v, b, dt, now) {
   skyCam.updateProjectionMatrix();
   skyCam.updateMatrixWorld();
   shared.uEye.value.set(v.x, v.z);
-  starU.uZoom.value = (58 / cam.fov) ** 1.6; // makin di-zoom, bintang yang redup ikut nongol
-  if (night) starU.uOn.value += (1 - starU.uOn.value) * (1 - Math.exp(-dt * 1.3));
+  adapt(v, dt);
 
   body.visible = b.show;
   body.position.set(b.x, b.y, b.z);

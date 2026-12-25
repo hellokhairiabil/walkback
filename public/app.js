@@ -13,7 +13,7 @@ const NAMES = ['dekat', 'tengah', 'jauh'];
 
 let phase = 'muat',
   santai = true, // jalan-jalan doang. false: tantangan oksigen
-  pick = 'malam', // waktu yang dipilih di mode santai
+  pick = 'malam', // malam: Matahari di Bulan udah tenggelam. siang: Mataharinya ada
   S = null,
   seed = 0,
   clock = 0, // detik sejak fase ini mulai
@@ -445,7 +445,17 @@ function hud(now) {
       'lari',
       (touchy ? 'Dorong mentok buat lari.' : 'Tambah Shift buat lari.') + (santai ? '' : ' Lebih irit, asal nggak jatuh.'),
     );
-  if (santai && S.t > 14 && !tipUntil) tip('nengok', 'Geser langitnya buat nengok ke atas.', 5);
+  if (santai && !tipUntil) {
+    if (G.inShade()) tip('bayangan', 'Kamu di bayangan modul. Nengok ke atas, tunggu sebentar.', 6);
+    else if (S.t > 14)
+      tip(
+        'langit-' + pick,
+        pick === 'malam'
+          ? 'Nengok ke atas, jauh dari Bumi. Tunggu matamu biasa gelap.'
+          : 'Mau lihat bintang? Masuk ke bayangan modul.',
+        6,
+      );
+  }
   if (v > 1.5 && !told.has('batu')) {
     const fx = S.vx / v,
       fz = S.vz / v,
@@ -557,8 +567,8 @@ function brief() {
     .join('');
 }
 const ABOUT = {
-  malam: '15 Juni 2026, 11.07 WIB. Bumi purnama, pas di depan pusat Bima Sakti.',
-  siang: '17 Agustus 2045, 15.30 WIB. Bintangnya ada, tapi kalah silau.',
+  malam: 'Yang nerangin tanah cuma cahaya Bumi. Bintangnya kelihatan.',
+  siang: 'Langitnya tetap hitam. Bintangnya ada, tapi kalah silau.',
 };
 function setTime(name) {
   G.setTime(name);

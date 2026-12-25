@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as R from './public/rules.js';
+import { TIMES } from './public/langit.js';
 
 const { CFG: C } = R,
   DT = 1 / 60,
@@ -430,30 +431,48 @@ test('santai: naik tangga = selesai', () => {
   assert.equal(S.end.home, true);
 });
 
-// ---------- langit malam ----------
-test('bintangnya di tempat yang bener', () => {
-  const b = fs.readFileSync(new URL('./public/bintang.bin', import.meta.url)),
-    star = (mag, near) => {
-      // cari bintang seterang itu yang paling dekat ke arah yang diminta
-      const az = near[0] * D,
-        el = near[1] * D,
-        p = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
-      let best = null;
-      for (let i = 0; i < b.length; i += 8) {
-        if (Math.abs(b[i + 6] / 25 - 2 - mag) > 0.03) continue;
-        const v = [0, 2, 4].map((k) => b.readInt16LE(i + k) / 32767),
-          dot = v[0] * p[0] + v[1] * p[1] + v[2] * p[2];
-        if (!best || dot > best.dot) best = { v, dot };
-      }
-      return best.v;
-    },
-    apart = (a, c) => Math.acos(a[0] * c[0] + a[1] * c[1] + a[2] * c[2]) / D;
-  const vega = star(0.03, [335, 37]),
-    altair = star(0.76, [301, 64]),
-    deneb = star(1.25, [5, 47]),
-    antares = star(1.06, [260, 11]);
-  // jarak antar bintang dari katalog, nggak tergantung hitungan arah langitnya
-  assert.ok(Math.abs(apart(vega, altair) - 34.2) < 0.1, apart(vega, altair));
-  assert.ok(Math.abs(apart(vega, deneb) - 23.8) < 0.1, apart(vega, deneb));
-  assert.ok(Math.abs(apart(altair, antares) - 60.4) < 0.4, apart(altair, antares));
+// ---------- langit ----------
+const vec = (ra, dec) => [Math.cos(dec * D) * Math.cos(ra * D), Math.cos(dec * D) * Math.sin(ra * D), Math.sin(dec * D)],
+  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  apart = (a, b) => Math.acos(dot(a, b) / Math.hypot(...a) / Math.hypot(...b)) / D;
+test('bintang di berkasnya cocok sama koordinat yang udah umum diketahui', () => {
+  const b = fs.readFileSync(new URL('./public/bintang.bin', import.meta.url));
+  for (const [name, mag, ra, dec] of [
+    ['Sirius', -1.44, 101.287, -16.716],
+    ['Vega', 0.03, 279.235, 38.784],
+    ['Altair', 0.76, 297.696, 8.868],
+    ['Antares', 1.06, 247.352, -26.432],
+    ['Deneb', 1.25, 310.358, 45.28],
+  ]) {
+    let near = 180;
+    for (let i = 0; i < b.length; i += 8)
+      if (Math.abs(b[i + 6] / 25 - 2 - mag) < 0.03)
+        near = Math.min(
+          near,
+          apart(
+            [0, 2, 4].map((k) => b.readInt16LE(i + k)),
+            vec(ra, dec),
+          ),
+        );
+    assert.ok(near < 0.05, `${name} meleset ${near.toFixed(2)} derajat`);
+  }
+});
+test('Bumi dan Matahari di langit cocok sama data posisi dari NASA', () => {
+  // dari metadata foto EPIC epic_1b_20260615041138, km, J2000. Dilihat dari permukaan, bukan pusat Bulan, jadi boleh beda sampai 0,3 derajat
+  const moon = [34217, 313647, 167549],
+    sun = [16588470, 138581582, 60072857],
+    { frame, earth, sun: s, deg } = TIMES.malam,
+    turn = (v) => frame.map((r) => dot(r, v));
+  assert.ok(apart(turn(moon.map((x) => -x)), earth) < 0.3);
+  assert.ok(apart(turn(sun.map((x, i) => x - moon[i])), s) < 0.3);
+  assert.ok(Math.abs((2 * Math.asin(6371 / Math.hypot(...moon))) / D - deg) < 0.015);
+});
+test('arah timur, atas, dan selatan tegak lurus, nggak kebalik', () => {
+  for (const { frame: f, axis, lon0, sun, earth } of Object.values(TIMES)) {
+    for (const v of [...f, axis, lon0, sun, earth]) assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-4);
+    assert.ok(Math.abs(dot(f[0], f[1])) < 1e-4 && Math.abs(dot(f[1], f[2])) < 1e-4 && Math.abs(dot(axis, lon0)) < 1e-4);
+    const [a, b] = f;
+    assert.ok(dot([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], f[2]) > 0.999);
+  }
+  assert.ok(TIMES.siang.sun[1] > 0.3 && TIMES.malam.sun[1] < -0.3, 'malam: Matahari di bawah cakrawala');
 });
