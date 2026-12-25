@@ -471,8 +471,8 @@ export function where(S, p) {
   const side = (x) => (x < 0 ? 'kiri' : 'kanan');
   let text;
   if (Math.abs(a) <= 5) text = 'lurus ke Bumi';
-  else if (Math.abs(a) <= 16) text = `sedikit di ${side(a)} Bumi`;
-  else if (Math.abs(a) <= 60) text = `di ${side(a)} Bumi`;
+  else if (Math.abs(a) <= 16) text = `agak ${side(a)} Bumi`;
+  else if (Math.abs(a) <= 60) text = `${side(a)} Bumi`;
   else if (Math.abs(b) <= 25) text = 'punggungin Bumi';
   else if (Math.abs(b) <= 60) text = `punggungin Bumi, agak ke ${side(b)}`;
   else text = `jauh di ${side(a)} Bumi`;

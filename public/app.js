@@ -383,7 +383,7 @@ function hud(now) {
     const [px, py, seen] = G.worldPoint(gaze.x, gaze.y, gaze.z);
     set('tanda', `${gaze.text}, ${metres(Math.hypot(gaze.x - S.x, gaze.z - S.z))}`);
     const half = t.offsetWidth / 2 + 8;
-    t.style.transform = `translate(${clamp(px, half, W - half)}px, ${Math.max(py - 10, 132)}px) translate(-50%, -100%)`;
+    t.style.transform = `translate(${clamp(px, half, W - half)}px, ${Math.max(py - 10, W < H ? 132 : px < 350 ? 118 : 28)}px) translate(-50%, -100%)`;
     t.classList.toggle('ada', seen);
   } else t.classList.remove('ada');
 

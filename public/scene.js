@@ -59,7 +59,7 @@ const FRAG = /* glsl */ `
   void main() {
     vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
     float d = length(cameraPosition - vP);
-    vec3 albedo = vec3(0.225, 0.214, 0.199) * vTone;
+    vec3 albedo = vec3(0.202, 0.192, 0.179) * vTone;
     #ifdef GROUND
       vec2 p = vP.xz; mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
       vec4 a = texture2D(uGrain, p * 1.15), b = texture2D(uGrain, r * p * 0.31), c = texture2D(uGrain, r * r * p * 0.067), e = texture2D(uGrain, p * 0.0091);
@@ -69,8 +69,13 @@ const FRAG = /* glsl */ `
       N = normalize(N + vec3(g.x, 0.0, g.y));
       albedo *= (1.0 + 0.3 * (f.z - 0.5) * dekat) * (0.86 + 0.2 * (a.z - 0.5) * (1.0 - smoothstep(4.0, 16.0, d)) + 0.24 * b.z * 0.6 + 0.3 * (c.z - 0.5) + 0.34 * (e.z - 0.5));
     #else
-      vec4 k = texture2D(uGrain, vP.xz * 1.9 + vP.y * 1.3), l = texture2D(uGrain, vP.zy * 2.7 + vP.x);
-      N = normalize(N + (vec3(k.x, l.x, k.y) - 0.5) * 0.7); albedo *= 0.82 + 0.36 * k.z;
+      // butiran ditempel dari tiga arah, biar nggak melar di sisi batu yang tegak
+      vec3 w = pow(abs(N), vec3(4.0)), q = vP * 1.8;
+      w /= w.x + w.y + w.z;
+      vec4 kx = texture2D(uGrain, q.zy), ky = texture2D(uGrain, q.xz), kz = texture2D(uGrain, q.xy);
+      vec3 bump = vec3(0.0, kx.y - 0.5, kx.x - 0.5) * w.x + vec3(ky.x - 0.5, 0.0, ky.y - 0.5) * w.y + vec3(kz.x - 0.5, kz.y - 0.5, 0.0) * w.z;
+      N = normalize(N + bump * 0.95);
+      albedo *= 0.82 + 0.36 * (kx.z * w.x + ky.z * w.y + kz.z * w.z);
     #endif
     gl_FragColor = vec4(lunar(N, uSun, V, albedo, getShadowMask()) * uGain, 1.0);
     #include <tonemapping_fragment>
@@ -181,7 +186,7 @@ const lamp = new T.DirectionalLight(0xfff3e2, 4.4);
 lamp.castShadow = true;
 Object.assign(lamp.shadow.camera, { left: -SHADE.x, right: SHADE.x, top: SHADE.y, bottom: -SHADE.y, near: 10, far: 130 });
 lamp.shadow.mapSize.set(SHADE.px, SHADE.px);
-lamp.shadow.bias = -0.0006;
+lamp.shadow.bias = -0.0002;
 lamp.shadow.normalBias = 0.02;
 lamp.shadow.radius = 1.6;
 world.add(lamp, lamp.target, new T.HemisphereLight(0x0a0c12, 0x9a9385, 0.62)); // sisi gelap kena pantulan tanah
@@ -191,18 +196,25 @@ const lampRight = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), SUN).norm
 // ---------- tanah: petak 25,6 meter di area main, cincin renggang sampai cakrawala ----------
 const groundMat = lunarMat({ GROUND: 1 }),
   rockMat = lunarMat({});
+rockMat.shadowSide = 0; // bayangan dihitung dari sisi yang kena cahaya, jadi nggak bocor di kaki batu
 const Q = 64,
   tiles = [];
-{
-  const V = Q + 1,
-    idx = new Uint16Array(Q * Q * 6);
-  for (let j = 0, n = 0; j < Q; j++)
-    for (let i = 0; i < Q; i++) {
-      const a = j * V + i;
-      idx.set([a, a + V, a + 1, a + 1, a + V, a + V + 1], n);
-      n += 6;
+const weave = (skip) => {
+  const idx = [],
+    V = Q + 1;
+  for (let j = 0; j < Q; j += skip)
+    for (let i = 0; i < Q; i += skip) {
+      const a = j * V + i,
+        b = a + skip,
+        c = a + skip * V;
+      idx.push(a, c, b, b, c, c + skip);
     }
-  const index = new T.BufferAttribute(idx, 1);
+  return new T.BufferAttribute(new Uint16Array(idx), 1);
+};
+const FINE = weave(1),
+  COARSE = weave(2);
+{
+  const V = Q + 1;
   for (let tj = 0; tj < (AREA.nz - 1) / Q; tj++)
     for (let ti = 0; ti < (AREA.nx - 1) / Q; ti++) {
       const pos = new Float32Array(V * V * 3),
@@ -219,12 +231,12 @@ const Q = 64,
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.BufferAttribute(new Float32Array(V * V * 3), 3));
       g.setAttribute('tone', new T.BufferAttribute(tone, 1));
-      g.setIndex(index);
+      g.setIndex(FINE);
       const m = new T.Mesh(g, groundMat);
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       world.add(m);
-      tiles.push({ m, ti, tj });
+      tiles.push({ m, ti, tj, x: AREA.x0 + (ti + 0.5) * Q * AREA.cell, z: AREA.z0 + (tj + 0.5) * Q * AREA.cell });
     }
 }
 const horizon = (() => {
@@ -316,7 +328,7 @@ const rockGeo = (seed, detail) => {
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('tone', new T.BufferAttribute(new Float32Array(pos.length / 3).fill(1.04), 1));
+  g.setAttribute('tone', new T.BufferAttribute(new Float32Array(pos.length / 3).fill(0.76), 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -362,17 +374,19 @@ function sortRocks(x, z) {
       m.instanceMatrix.needsUpdate = true;
     }),
   );
+  for (const t of tiles) t.m.geometry.setIndex(Math.hypot(t.x - x, t.z - z) < 62 ? FINE : COARSE);
   rocksAt = { x, z };
 }
 const PEB = 26,
-  pebbles = many(rockGeo(23, 1), lunarMat({ PEBBLE: 1 }), PEB * PEB, true);
+  pebMat = Object.assign(lunarMat({ PEBBLE: 1 }), { shadowSide: 0 }),
+  pebbles = [many(rockGeo(23, 1), pebMat, PEB * PEB, true), many(rockGeo(23, 0), pebMat, PEB * PEB, false)];
 let pebAt = '';
 function sortPebbles(x, z) {
   const ci = Math.round(x) - PEB / 2,
     cj = Math.round(z) - PEB / 2;
   if (pebAt === ci + ',' + cj) return;
   pebAt = ci + ',' + cj;
-  let n = 0;
+  const n = [0, 0];
   for (let i = ci; i < ci + PEB; i++)
     for (let j = cj; j < cj + PEB; j++) {
       const k = i * 1013 + j;
@@ -381,10 +395,13 @@ function sortPebbles(x, z) {
         pz = j + hash(i, j, 303),
         r = 0.01 + 0.06 * hash(i, j, 304) ** 4;
       if (Math.hypot(px - LANDER.x, pz - LANDER.z) < 3) continue;
-      pebbles.setMatrixAt(n++, pose(px, ground(map, px, pz) + r * 0.2, pz, r, k));
+      const b = r > 0.024 ? 0 : 1;
+      pebbles[b].setMatrixAt(n[b]++, pose(px, ground(map, px, pz) + r * 0.2, pz, r, k));
     }
-  pebbles.count = n;
-  pebbles.instanceMatrix.needsUpdate = true;
+  pebbles.forEach((m, b) => {
+    m.count = n[b];
+    m.instanceMatrix.needsUpdate = true;
+  });
 }
 
 const std = (color, roughness = 0.8, metalness = 0, extra = {}) =>
@@ -657,20 +674,13 @@ const beacons = [0, 1, 2].map((k) => {
     rod(g, [0, 0.75, 0], [Math.cos(a) * 0.55, -0.02, Math.sin(a) * 0.55], 0.016, steel);
   }
   put(g, new T.BoxGeometry(0.34, 0.24, 0.02), dark, 0.0, 1.9, 0.03, -0.5, 0.6, 0);
-  for (let i = 0; i <= k; i++)
-    put(
-      g,
-      new T.SphereGeometry(0.05, 14, 10),
-      new T.MeshBasicMaterial({ color: 0xffb35c }),
-      0,
-      POLE + 0.04 + i * 0.15,
-      0,
-    ).castShadow = false;
+  const bulb = new T.MeshBasicMaterial({ color: 0xffb35c });
+  for (let i = 0; i <= k; i++) put(g, new T.SphereGeometry(0.05, 14, 10), bulb, 0, POLE + 0.04 + i * 0.15, 0).castShadow = false;
   world.add(g);
   // batu incaran: putih, kayak Genesis Rock-nya Apollo 15
   const loot = put(world, rockGeo(41 + k * 7, 6), std(0xf6efdc, 0.85), 0, 0, 0);
   loot.material.emissive.set(0x2a2822);
-  return { g, loot, grab: -1, on: 1 };
+  return { g, loot, bulb, grab: -1, on: 1 };
 });
 const glow = (() => {
   const g = new T.BufferGeometry();
@@ -954,7 +964,9 @@ export function place(v, b, dt, now) {
   if (!rocksAt || Math.hypot(rocksAt.x - v.x, rocksAt.z - v.z) > 2) sortRocks(v.x, v.z);
   sortPebbles(v.x, v.z);
   beacons.forEach((o, k) => {
-    glow.geometry.attributes.on.setX(k, o.on * blink(k, now));
+    const b = o.on * blink(k, now);
+    glow.geometry.attributes.on.setX(k, b);
+    o.bulb.color.setRGB(0.05 + 0.95 * b, 0.045 + 0.5 * b, 0.04 + 0.12 * b); // batunya udah diambil: lampunya mati
     if (o.grab < 0) return;
     o.grab += dt / 0.6; // batunya keangkat ke arah dada
     const u = smooth(0, 1, o.grab);
@@ -992,7 +1004,7 @@ export function place(v, b, dt, now) {
 
   // mata nyesuain pas ngadep Matahari
   const toSun = Math.cos((v.yaw - SUN_AZ) * D);
-  shared.uGain.value += (1 + 1.9 * smooth(-0.35, 0.8, toSun) - shared.uGain.value) * (1 - Math.exp(-dt * 2.2));
+  shared.uGain.value += (1 + 2.2 * smooth(-0.35, 0.8, toSun) - shared.uGain.value) * (1 - Math.exp(-dt * 2.2));
 }
 export function draw(focus = 0) {
   gl.info.reset();

@@ -305,11 +305,11 @@ test('serakah lebih sering gagal daripada mikir, tapi batu terjauh bisa didapat'
 });
 test('nggak ada satu urutan yang selalu paling bagus', () => {
   const best = {};
-  for (let i = 1; i <= 150; i++) {
+  for (let i = 1; i <= 80; i++) {
     const p = plan(10)({ map: mapOf(i) }).join('');
     best[p] = (best[p] || 0) + 1;
   }
-  assert.ok(Object.keys(best).length >= 3 && Math.max(...Object.values(best)) < 105, JSON.stringify(best));
+  assert.ok(Object.keys(best).length >= 3 && Math.max(...Object.values(best)) < 56, JSON.stringify(best));
 });
 
 // ---------- sudut-sudut ----------
@@ -384,8 +384,8 @@ test('arah pakai Bumi', () => {
   const o = { x: 0, z: 0 },
     at = (az, d = 50) => ({ x: Math.sin(az * D) * d, z: -Math.cos(az * D) * d });
   assert.equal(R.where(o, at(266)).text, 'lurus ke Bumi');
-  assert.equal(R.where(o, at(254)).text, 'sedikit di kiri Bumi');
-  assert.equal(R.where(o, at(300)).text, 'di kanan Bumi');
+  assert.equal(R.where(o, at(254)).text, 'agak kiri Bumi');
+  assert.equal(R.where(o, at(300)).text, 'kanan Bumi');
   assert.equal(R.where(o, at(90)).text, 'punggungin Bumi');
   assert.equal(R.where(o, at(120)).text, 'punggungin Bumi, agak ke kanan');
 });

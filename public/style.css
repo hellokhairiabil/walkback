@@ -179,7 +179,7 @@ button:focus-visible {
   position: fixed;
   left: 24px;
   right: 24px;
-  top: calc(112px + var(--aman-atas));
+  top: 33%; /* di langit kosong: di bawah Bumi, di atas suar */
   text-align: center;
   color: var(--redup);
   text-shadow: 0 1px 4px #000;
@@ -484,8 +484,10 @@ h2 {
 
 @media (max-height: 480px) {
   /* HP miring */
-  #radio {
-    top: calc(84px + var(--aman-atas));
+  #oksigen {
+    left: calc(20px + env(safe-area-inset-left, 0px));
+    right: auto;
+    width: 300px;
   }
   #petunjuk {
     bottom: calc(28px + var(--aman-bawah));
@@ -523,6 +525,9 @@ h2 {
 @media (max-width: 370px) {
   h1 {
     font-size: 50px;
+  }
+  #suar li {
+    grid-template-columns: 50px 1fr auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
