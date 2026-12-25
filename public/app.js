@@ -12,6 +12,8 @@ const touchy = matchMedia('(pointer: coarse)').matches;
 const NAMES = ['dekat', 'tengah', 'jauh'];
 
 let phase = 'muat',
+  santai = true, // jalan-jalan doang. false: tantangan oksigen
+  pick = 'malam', // waktu yang dipilih di mode santai
   S = null,
   seed = 0,
   clock = 0, // detik sejak fase ini mulai
@@ -57,7 +59,8 @@ let yaw = 268.5,
   focus = 0,
   wantFocus = false,
   aim = null,
-  back = null;
+  back = null,
+  gazing = false; // lagi lihat-lihat langit: kameranya jangan ditarik balik
 const canvas = $('layar');
 function drawStick() {
   $('stik').style.transform = `translate(${stick.x}px, ${stick.y}px)`;
@@ -93,6 +96,7 @@ canvas.addEventListener('pointermove', (e) => {
     pitch = clamp(pitch + (e.clientY - look.y) * k, -70, 82);
     Object.assign(look, { x: e.clientX, y: e.clientY, at: performance.now() });
     aim = back = null;
+    gazing = true;
   }
 });
 const release = (e) => {
@@ -126,6 +130,7 @@ addEventListener('keydown', (e) => {
     jump = true;
   } else if (e.code === 'KeyF' && phase === 'main') setFocus(!wantFocus);
   else if (e.code === 'KeyE') hold = true;
+  else if (e.code === 'Escape' && phase === 'main') pause();
   keys[e.code] = true;
 });
 addEventListener('keyup', (e) => {
@@ -176,6 +181,7 @@ function setFocus(on) {
 }
 
 // ---------- kamera ----------
+const homeYaw = () => G.EARTH_AZ + 2.95; // Bumi sedikit di kiri tengah
 const PORCH = { x: R.LANDER.x - 1.66, y: 4.75, z: R.LANDER.z + 1.66 }; // teras modul, di atas tangga
 const view = { x: 0, y: EYE, z: 0, yaw: 268.5, pitch: 15, roll: 0, fov: 60 },
   man = { x: 0, y: 0, z: 0, yaw: 268.5, swing: 0, tuck: 0, show: false };
@@ -202,7 +208,7 @@ function camera(dt, now) {
     view.x = PORCH.x * (1 - u);
     view.z = PORCH.z * (1 - u);
     view.y = PORCH.y * (1 - u) + (foot + EYE) * u + breath * 0.004;
-    view.yaw = yaw = 268.5;
+    view.yaw = yaw = homeYaw();
     view.pitch = pitch = wide + (restPitch - wide) * u;
     view.roll = 0;
     man.show = u > 0.6;
@@ -292,6 +298,7 @@ function camera(dt, now) {
 
   // kepala: lari lihat tanah, berhenti lihat Bumi. Kalau pemain baru aja nengok sendiri, jangan diganggu
   still = v < 0.15 ? still + dt : 0;
+  if (v > 0.4) gazing = false;
   if (aim) {
     const k = 1 - Math.exp(-dt * 7);
     yaw += short(aim.yaw - yaw) * k;
@@ -307,7 +314,7 @@ function camera(dt, now) {
         d = Math.max(0.6, Math.hypot(dx, dz));
       pitch += (-Math.atan(1.6 / d) / D + 5 - pitch) * k;
       yaw += short(R.bearing(dx, dz) - yaw) * k;
-    } else pitch += ((v > 0.4 ? -5 - 6 * smooth(0.9, 1.9, v) : still > 0.9 ? restPitch : pitch) - pitch) * k;
+    } else pitch += ((v > 0.4 ? -5 - 6 * smooth(0.9, 1.9, v) : still > 0.9 && !gazing ? restPitch : pitch) - pitch) * k;
   }
   focus += ((wantFocus ? 1 : 0) - focus) * (1 - Math.exp(-dt * 6.5));
   if (!wantFocus && focus < 0.001) focus = 0;
@@ -352,10 +359,12 @@ let gaze = null,
 function hud(now) {
   const d = Math.hypot(S.x, S.z),
     x = (v) => `${clamp(v, 0, 100).toFixed(2)}%`;
-  $('isi').style.transform = `scaleX(${S.o2 / 100})`;
-  $('kuning').style.left = x(R.needWalk(d));
-  $('merah').style.left = x(R.needRun(d));
-  set('persen', `${Math.ceil(S.o2)}%`);
+  if (!santai) {
+    $('isi').style.transform = `scaleX(${S.o2 / 100})`;
+    $('kuning').style.left = x(R.needWalk(d));
+    $('merah').style.left = x(R.needRun(d));
+    set('persen', `${Math.ceil(S.o2)}%`);
+  }
   if (tipUntil && now > tipUntil) untip();
 
   // yang lagi dilihat: suar atau modul
@@ -364,7 +373,12 @@ function hud(now) {
     const eye = { x: view.x, y: view.y, z: view.z },
       spots = S.map.craters
         .filter((c) => !S.got.includes(c.id))
-        .map((c) => ({ x: c.spot.x, z: c.spot.z, up: R.POLE + 0.7, text: `${blinks(c.id)}, nilai ${c.value}` }));
+        .map((c) => ({
+          x: c.spot.x,
+          z: c.spot.z,
+          up: R.POLE + 0.7,
+          text: santai ? 'Suar' : `${blinks(c.id)}, nilai ${c.value}`,
+        }));
     if (d > 12) spots.push({ ...R.LANDER, up: 7.2, text: 'Modul' });
     gaze = null;
     let best = 7;
@@ -387,8 +401,8 @@ function hud(now) {
     t.classList.toggle('ada', seen);
   } else t.classList.remove('ada');
 
-  // berhenti sebentar: radio ngasih arah pakai Bumi
-  if (still > 1.1 && S.mode === 'main' && !R.target(S)) {
+  // berhenti sebentar: radio ngasih arah pakai Bumi. Pas santai radionya diem, biar langitnya kosong
+  if (!santai && still > 1.1 && S.mode === 'main' && !R.target(S)) {
     const left = S.map.craters
         .filter((c) => !S.got.includes(c.id))
         .sort((a, b) => R.where(S, a.spot).dist - R.where(S, b.spot).dist),
@@ -429,8 +443,9 @@ function hud(now) {
   if (S.t > 6 && !S.ran && S.far > 5)
     tip(
       'lari',
-      touchy ? 'Dorong mentok buat lari. Lebih irit, asal nggak jatuh.' : 'Tambah Shift buat lari. Lebih irit, asal nggak jatuh.',
+      (touchy ? 'Dorong mentok buat lari.' : 'Tambah Shift buat lari.') + (santai ? '' : ' Lebih irit, asal nggak jatuh.'),
     );
+  if (santai && S.t > 14 && !tipUntil) tip('nengok', 'Geser langitnya buat nengok ke atas.', 5);
   if (v > 1.5 && !told.has('batu')) {
     const fx = S.vx / v,
       fz = S.vz / v,
@@ -461,6 +476,7 @@ function react() {
     } else if (e.type === 'ambil') {
       G.grab(e.crater.id);
       showLoot();
+      if (santai) tip('batu' + S.got.length, S.got.length < 3 ? 'Dapet batu Bulan.' : 'Tiga batunya udah kamu ambil semua.', 3);
       navigator.vibrate?.(25);
     } else if (e.type === 'tanda') {
       document.body.dataset.tanda = e.to;
@@ -475,7 +491,7 @@ function react() {
       untip();
       wantFocus = false;
       setPhase('tamat');
-    } else if (e.type === 'pulang') result();
+    } else if (e.type === 'pulang') santai ? title() : result();
   }
   S.events.length = 0;
 }
@@ -511,11 +527,11 @@ const CAUSE = {
 };
 function newMap(n) {
   seed = n;
-  S = R.newRound(R.makeMap(seed));
+  S = R.newRound(R.makeMap(seed), santai);
   G.load(S.map);
   prev = null;
   acc = gait = dip = dipV = still = focus = 0;
-  wantFocus = false;
+  wantFocus = gazing = false;
   aim = back = null;
   letGo();
   untip();
@@ -539,6 +555,31 @@ function brief() {
       return `<li data-k="${c.id}"><span aria-label="${blinks(c.id)}">${'<i></i>'.repeat(c.id + 1)}</span><span>${metres(w.dist)}, ${w.text}</span><b>${c.value} poin</b></li>`;
     })
     .join('');
+}
+const ABOUT = {
+  malam: '15 Juni 2026, 11.07 WIB. Bumi purnama, pas di depan pusat Bima Sakti.',
+  siang: '17 Agustus 2045, 15.30 WIB. Bintangnya ada, tapi kalah silau.',
+};
+function setTime(name) {
+  G.setTime(name);
+  set('tanggal', ABOUT[name]);
+  for (const b of document.querySelectorAll('[data-waktu]')) b.setAttribute('aria-checked', b.dataset.waktu === name);
+  size();
+}
+function setMode(on) {
+  santai = S.santai = on;
+  document.body.dataset.mode = on ? 'santai' : 'oksigen';
+  setTime(on ? pick : 'siang'); // tantangannya selalu siang, biar batunya kelihatan
+}
+function title() {
+  newMap(fresh());
+  brief();
+  setMode(true);
+  setPhase('judul');
+}
+function pause() {
+  letGo();
+  setPhase('jeda');
 }
 function start() {
   setPhase('turun');
@@ -599,7 +640,14 @@ const tap = (id, fn, wait = 0.6) => {
     armed = false;
   });
 };
+tap('santai', start, 0.2);
+tap('tantangan', () => setMode(false), 0.2);
+tap('balik', () => setMode(true), 0.2);
 tap('mulai', start, 0.2);
+tap('menu', pause, 0.2);
+tap('keluar', title, 0.2);
+tap('awal', title);
+for (const b of document.querySelectorAll('[data-waktu]')) b.addEventListener('click', () => setTime((pick = b.dataset.waktu)));
 tap('lagi', () => {
   newMap(fresh());
   brief();
@@ -607,9 +655,7 @@ tap('lagi', () => {
 });
 tap('lanjut', () => setPhase('main'), 0.1);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden || phase !== 'main') return;
-  letGo();
-  setPhase('jeda');
+  if (document.hidden && phase === 'main') pause();
 });
 const fresh = () => Math.floor(Math.random() * 1e9) + 1;
 
@@ -649,8 +695,8 @@ function tick(dt, now, paint = true) {
 }
 
 newMap(+new URLSearchParams(location.search).get('peta') || fresh());
-size();
 brief();
+setMode(true);
 setPhase('judul');
 addEventListener('resize', size);
 document.body.classList.add('siap');
@@ -680,6 +726,8 @@ if (window.__uji)
     S: () => S,
     info: () => ({ phase, yaw, pitch, focus, fov: view.fov, normal: NORMAL, mm, eyeMm, sharp, view: { ...view } }),
     load: (n) => (newMap(n), brief(), setPhase('judul')),
+    mode: setMode,
+    time: (w) => setTime((pick = w)),
     put: (o) => (Object.assign(S, o), (prev = null)),
     look: (o) => {
       if ('yaw' in o) yaw = o.yaw;

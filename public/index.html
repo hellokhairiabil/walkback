@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>Walkback</title>
-    <meta name="description" content="Kamu di Bulan. Ambil batu sejauh yang kamu berani, terus pulang sebelum oksigen habis." />
+    <meta name="description" content="Berdiri di Bulan, dan lihat Bumi seukuran aslinya." />
     <meta name="theme-color" content="#000000" />
     <link
       rel="icon"
@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./style.css" />
   </head>
-  <body data-fase="muat">
+  <body data-fase="muat" data-mode="santai">
     <canvas id="layar" aria-label="Pemandangan dari permukaan Bulan"></canvas>
     <div id="helm" aria-hidden="true"></div>
 
@@ -46,6 +46,9 @@
     <p id="petunjuk" role="status"></p>
 
     <div id="stik" aria-hidden="true"><i></i></div>
+    <button id="menu" class="main mode-santai" aria-label="Jeda">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" /></svg>
+    </button>
     <nav class="main">
       <button id="fokus" aria-pressed="false"><span>Fokus</span></button>
       <button id="lompat"><span>Lompat</span></button>
@@ -61,16 +64,37 @@
     <section id="judul" class="panel">
       <div class="langit">
         <h1>Walkback</h1>
-        <p>Ambil batu sejauh yang kamu berani, terus pulang sebelum oksigen habis.</p>
+        <p class="mode-santai">Kamu lagi di Bulan. Bumi di depanmu seukuran aslinya.</p>
+        <p class="mode-oksigen">Ambil batu sejauh yang kamu berani, terus pulang sebelum oksigen habis.</p>
       </div>
-      <div class="kartu">
+      <div class="kartu mode-santai">
+        <div class="pilih" role="radiogroup" aria-label="Waktu di Bulan">
+          <button role="radio" data-waktu="malam" aria-checked="true">Malam</button>
+          <button role="radio" data-waktu="siang" aria-checked="false">Siang</button>
+        </div>
+        <p id="tanggal"></p>
+        <button id="santai" class="besar">Jalan-jalan</button>
+        <button id="tantangan" class="tipis">Tantangan oksigen</button>
+        <p class="kredit">
+          Langit: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/">CC BY-SA 3.0 IGO</a>. Bumi: NASA.
+        </p>
+      </div>
+      <div class="kartu mode-oksigen">
         <ul id="suar"></ul>
         <button id="mulai" class="besar">Mulai</button>
+        <button id="balik" class="tipis">Balik</button>
       </div>
     </section>
     <section id="jeda" class="panel">
       <div class="langit"><h2>Jeda</h2></div>
-      <div class="kartu"><button id="lanjut" class="besar">Lanjut</button></div>
+      <div class="kartu">
+        <div class="pilih mode-santai" role="radiogroup" aria-label="Waktu di Bulan">
+          <button role="radio" data-waktu="malam" aria-checked="true">Malam</button>
+          <button role="radio" data-waktu="siang" aria-checked="false">Siang</button>
+        </div>
+        <button id="lanjut" class="besar">Lanjut</button>
+        <button id="keluar" class="tipis">Ke awal</button>
+      </div>
     </section>
     <section id="hasil" class="panel" aria-live="polite">
       <div class="langit">
@@ -80,6 +104,7 @@
       <div class="kartu">
         <dl id="rincian"></dl>
         <button id="lagi" class="besar">Main lagi</button>
+        <button id="awal" class="tipis">Ke awal</button>
       </div>
     </section>
 

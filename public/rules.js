@@ -257,8 +257,10 @@ export const zone = (S, C = CFG) => {
 };
 
 // ---------- satu ronde ----------
-export const newRound = (map) => ({
+// santai: jalan-jalan doang, oksigennya nggak pernah habis
+export const newRound = (map, santai = false) => ({
   map,
+  santai,
   x: 0,
   z: 0,
   vx: 0,
@@ -435,9 +437,9 @@ export function step(S, I, dt, C = CFG) {
   v = Math.hypot(S.vx, S.vz);
   const d = Math.hypot(S.x, S.z),
     was = S.zone || 'jalan';
-  S.o2 -= burn(v, C) * dt;
+  S.o2 = S.santai ? 100 : S.o2 - burn(v, C) * dt;
   S.far = Math.max(S.far, d);
-  S.zone = zone(S, C);
+  S.zone = S.santai ? 'jalan' : zone(S, C);
   if (S.zone !== was) S.events.push({ type: 'tanda', from: was, to: S.zone });
   if (S.mode === 'main') {
     if (v < 0.2 && !(T && I.hold)) S.waste.diem += C.idle * dt;

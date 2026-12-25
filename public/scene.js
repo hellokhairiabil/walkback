@@ -2,18 +2,38 @@
 import * as T from './three.js';
 import { AREA, LANDER, POLE, clamp, fbm, ground, hash, noise, plain, smooth } from './rules.js';
 
-// Mare Crisium 17 LU 62 BT, 17 Agustus 2045 jam 15.30 WIB. Dihitung dari posisi Bumi, Bulan, dan Matahari. x timur, y atas, z selatan.
-const SUN = new T.Vector3(0.88164, 0.45105, 0.13881).normalize();
-const EARTH = new T.Vector3(-0.81495, 0.57604, 0.06342).normalize();
-export const EARTH_DEG = 1.954;
-const MOON_DEG = 0.518,
-  SUN_DEG = 0.533;
-const AXIS_N = new T.Vector3(0.06071, 0.62725, -0.77644),
-  LON0 = new T.Vector3(0.16836, 0.7603, 0.62738);
+// Mare Crisium 17 LU 62 BT, dua waktu. Dihitung dari posisi Bumi, Bulan, dan Matahari (alat/langit.mjs). x timur, y atas, z selatan.
+// axis: arah kutub utara Bumi, lon0: arah titik khatulistiwa di bujur 0, deg: lebar Bumi di langit
+const TIMES = {
+  // 17 Agustus 2045 jam 15.30 WIB
+  siang: {
+    sun: [0.88164, 0.45105, 0.13881],
+    earth: [-0.81495, 0.57604, 0.06342],
+    axis: [0.06071, 0.62725, -0.77644],
+    lon0: [0.16836, 0.7603, 0.62738],
+    deg: 1.954,
+  },
+  // 15 Juni 2026 jam 11.07 WIB: di Bumi lagi bulan mati, jadi dari sini Buminya purnama, pas di depan pusat Bima Sakti
+  malam: {
+    sun: [0.88474, -0.43794, -0.15951],
+    earth: [-0.87554, 0.41916, 0.2403],
+    axis: [0.30696, 0.063, -0.94963],
+    lon0: [0.02238, 0.99705, 0.07338],
+    deg: 2.048,
+  },
+};
+const SUN = new T.Vector3(),
+  EARTH = new T.Vector3(),
+  LIGHT = new T.Vector3(); // yang nerangin tanah: siang Matahari, malam Bumi
+export let EARTH_DEG = 0,
+  EARTH_AZ = 0,
+  EARTH_EL = 0;
+let night = false,
+  lightAz = 0;
+export const MOON_DEG = 0.518;
+const SUN_DEG = 0.533;
 const D = Math.PI / 180;
 const azel = (v) => [(Math.atan2(v.x, -v.z) / D + 360) % 360, Math.asin(v.y) / D];
-export const [EARTH_AZ, EARTH_EL] = azel(EARTH),
-  [SUN_AZ, SUN_EL] = azel(SUN);
 
 // ---------- bahan: tanah Bulan ----------
 // Tanah Bulan mantulin cahaya balik ke arah datangnya, jadi terang di seberang Matahari dan ada halo di sekitar bayangan kepala.
@@ -22,8 +42,8 @@ const LUNAR = /* glsl */ `
     float m0 = max(dot(N, L), 0.0), m = max(dot(N, V), 0.03), a = acos(clamp(dot(L, V), -1.0, 1.0));
     float phase = exp(-0.82 * a) * (1.0 + 0.5 * exp(-a / 0.06) + 0.22 * exp(-a / 0.3));
     float lit = mix(m0 * 1.5, 2.0 * m0 / (m0 + m), 0.62) * phase;
-    vec3 bounce = vec3(0.013, 0.0125, 0.012) * (0.55 + 0.45 * N.y) + vec3(0.0006, 0.0009, 0.0015);
-    return albedo * (lit * shade * vec3(1.62, 1.56, 1.47) + bounce);
+    vec3 bounce = (vec3(0.013, 0.0125, 0.012) * (0.55 + 0.45 * N.y) + vec3(0.0006, 0.0009, 0.0015)) / 1.56;
+    return albedo * (lit * shade + bounce) * uLight;
   }`;
 const VERT = /* glsl */ `
   #include <common>
@@ -53,7 +73,7 @@ const FRAG = /* glsl */ `
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
-  uniform vec3 uSun; uniform sampler2D uGrain; uniform float uGain;
+  uniform vec3 uSun, uLight; uniform sampler2D uGrain; uniform float uGain;
   varying vec3 vP; varying vec3 vN; varying float vTone;
   ${LUNAR}
   void main() {
@@ -146,7 +166,13 @@ function grain() {
   });
   return t;
 }
-const shared = { uSun: { value: SUN }, uGrain: { value: grain() }, uGain: { value: 1 }, uEye: { value: new T.Vector2() } };
+const shared = {
+  uSun: { value: LIGHT },
+  uLight: { value: new T.Vector3() },
+  uGrain: { value: grain() },
+  uGain: { value: 1 },
+  uEye: { value: new T.Vector2() },
+};
 const lunarMat = (defines) => {
   const m = new T.ShaderMaterial({
     uniforms: T.UniformsUtils.merge([T.UniformsLib.lights, {}]),
@@ -189,9 +215,10 @@ lamp.shadow.mapSize.set(SHADE.px, SHADE.px);
 lamp.shadow.bias = -0.0002;
 lamp.shadow.normalBias = 0.02;
 lamp.shadow.radius = 1.6;
-world.add(lamp, lamp.target, new T.HemisphereLight(0x0a0c12, 0x9a9385, 0.62)); // sisi gelap kena pantulan tanah
-const lampRight = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), SUN).normalize(),
-  lampUp = new T.Vector3().crossVectors(SUN, lampRight);
+const bounce = new T.HemisphereLight(0x0a0c12, 0x9a9385, 0.62); // sisi gelap kena pantulan tanah
+world.add(lamp, lamp.target, bounce);
+const lampRight = new T.Vector3(),
+  lampUp = new T.Vector3();
 
 // ---------- tanah: petak 25,6 meter di area main, cincin renggang sampai cakrawala ----------
 const groundMat = lunarMat({ GROUND: 1 }),
@@ -756,14 +783,13 @@ const earthU = {
   uDay: { value: texture('./bumi.jpg', true) },
   uCloud: { value: texture('./awan.jpg') },
   uSun: { value: SUN },
-  uView: { value: EARTH.clone().negate() },
+  uView: { value: new T.Vector3() },
   uFlat: { value: 0 },
 };
-{
-  const basis = new T.Matrix4().makeBasis(LON0, AXIS_N, new T.Vector3().crossVectors(LON0, AXIS_N));
+const earth = (() => {
   const v =
     'varying vec3 vN; varying vec2 vUv; void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-  const earth = new T.Mesh(
+  const ball = new T.Mesh(
     new T.SphereGeometry(1, 96, 64),
     new T.ShaderMaterial({
       uniforms: earthU,
@@ -772,11 +798,11 @@ const earthU = {
     uniform sampler2D uDay, uCloud; uniform vec3 uSun, uView; uniform float uFlat; varying vec3 vN; varying vec2 vUv;
     void main() {
       vec3 n = normalize(vN), base = texture2D(uDay, vUv).rgb; float s = dot(n, uSun), m = max(dot(n, uView), 0.0), c = texture2D(uCloud, vUv).r;
-      float sea = texture2D(uCloud, vUv).g;
-      base = mix(base * vec3(1.5, 1.45, 1.35), mix(vec3(0.012, 0.062, 0.2), base * vec3(1.0, 1.9, 1.9), 0.28), sea);
-      vec3 col = mix(base, vec3(0.96, 0.97, 1.0), smoothstep(0.05, 0.9, c) * 0.95) * smoothstep(-0.05, 1.0, s) * 1.75;
-      col += vec3(1.0, 0.93, 0.8) * pow(max(dot(n, normalize(uSun + uView)), 0.0), 38.0) * sea * (1.0 - c) * 0.16;
-      col += vec3(0.16, 0.42, 1.0) * pow(1.0 - m, 2.6) * smoothstep(-0.12, 0.5, s) * 1.25;
+      float sea = texture2D(uCloud, vUv).g, day = smoothstep(-0.05, 1.0, s);
+      base = mix(base * vec3(1.15, 1.06, 0.92), mix(vec3(0.008, 0.026, 0.075), base * vec3(0.7, 1.2, 1.2), 0.22), sea);
+      vec3 col = mix(base, vec3(0.8, 0.82, 0.86), smoothstep(0.12, 1.0, c) * 0.9);
+      col = mix(col, vec3(0.2, 0.31, 0.5), 0.1 + 0.42 * pow(1.0 - m, 2.2)) * day * 1.35; // selubung udara, makin tebal ke pinggir
+      col += vec3(1.0, 0.93, 0.8) * pow(max(dot(n, normalize(uSun + uView)), 0.0), 38.0) * sea * (1.0 - c) * 0.1;
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -784,12 +810,8 @@ const earthU = {
     }`,
     }),
   );
-  earth.matrixAutoUpdate = false;
-  earth.matrix
-    .copy(basis)
-    .scale(new T.Vector3().setScalar(rad(EARTH_DEG)))
-    .setPosition(EARTH.clone().multiplyScalar(far));
-  sky.add(earth);
+  ball.matrixAutoUpdate = false;
+  sky.add(ball);
   const halo = new T.Mesh(
     new T.SphereGeometry(1, 64, 48),
     new T.ShaderMaterial({
@@ -800,17 +822,31 @@ const earthU = {
       uniforms: earthU,
       vertexShader: v,
       fragmentShader: `
-    uniform vec3 uSun, uView; varying vec3 vN; void main() { vec3 n = normalize(vN); float e = clamp(-dot(n, uView) / 0.2, 0.0, 1.0); gl_FragColor = vec4(vec3(0.2, 0.48, 1.0) * e * smoothstep(-0.2, 0.6, dot(n, uSun)) * 0.8, 1.0);
+    uniform vec3 uSun, uView; varying vec3 vN; void main() { vec3 n = normalize(vN); float e = clamp(-dot(n, uView) / 0.2, 0.0, 1.0); gl_FragColor = vec4(vec3(0.2, 0.48, 1.0) * e * smoothstep(-0.2, 0.6, dot(n, uSun)) * 0.34, 1.0);
       #include <colorspace_fragment>
     }`,
     }),
   );
-  halo.position.copy(EARTH).multiplyScalar(far);
-  halo.scale.setScalar(rad(EARTH_DEG) * 1.02);
   sky.add(halo);
-  earthU.halo = halo;
-}
+  // silau Bumi purnama di mata yang udah biasa gelap
+  const glow = new T.Mesh(
+    new T.PlaneGeometry(700, 700),
+    new T.ShaderMaterial({
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      vertexShader:
+        'varying vec2 vQ; void main() { vQ = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vQ; void main() { float r = degrees(atan(length(vQ) / 1000.0)), e = max(0.0, 1.0 - r / 19.0);
+      float v = 0.2 * exp(-max(r - 1.0, 0.0) / 0.45) + 0.055 * exp(-r / 3.2) * e; v += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+      gl_FragColor = vec4(vec3(0.62, 0.8, 1.0) * max(v, 0.0), 1.0); }`,
+    }),
+  );
+  sky.add(glow);
+  return { ball, halo, glow };
+})();
 
+const daySky = new T.Group();
 {
   const glare = new T.Mesh(
     new T.PlaneGeometry(1500, 1500),
@@ -826,16 +862,14 @@ const earthU = {
       gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * max(v, 0.0) * step(r, 36.0), 1.0); }`,
     }),
   );
-  glare.position.copy(SUN).multiplyScalar(far);
-  glare.lookAt(0, 0, 0);
-  sky.add(glare);
+  daySky.glare = glare;
   const disc = new T.Mesh(
     new T.CircleGeometry(rad(SUN_DEG), 40),
     new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
   );
-  disc.position.copy(SUN).multiplyScalar(far * 0.99);
-  disc.lookAt(0, 0, 0);
-  sky.add(disc);
+  daySky.disc = disc;
+  daySky.add(glare, disc);
+  sky.add(daySky);
 }
 
 const twin = new T.Vector3(); // Bulan seukuran yang kelihatan dari rumah, dipajang di sebelah Bumi pas mode fokus
@@ -863,29 +897,171 @@ const ghostMoon = new T.Group();
   });
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
-  const right = new T.Vector3().crossVectors(EARTH, new T.Vector3(0, 1, 0)).normalize();
-  twin
-    .copy(EARTH)
-    .addScaledVector(right, Math.tan(2.35 * D))
-    .normalize();
   const m = new T.Mesh(
     new T.CircleGeometry(rad(MOON_DEG), 40),
     new T.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }),
   );
-  m.position.copy(twin).multiplyScalar(far);
-  m.lookAt(0, 0, 0);
   ghostMoon.add(m);
+  ghostMoon.disc = m;
   ghostMoon.mat = m.material;
   sky.add(ghostMoon);
 }
 
+// ---------- langit malam: diunduh pas pertama kali dibutuhin ----------
+// Bima Sakti: ESA/Gaia/DPAC, CC BY-SA 3.0 IGO. Bintang: katalog Hipparcos, 8 byte per bintang (arah x y z, terang, warna).
+const starU = { uMap: { value: null }, uOn: { value: 0 }, uPx: { value: 1 }, uZoom: { value: 1 } };
+let nightSky = null;
+function loadNight() {
+  if (nightSky) return;
+  nightSky = new T.Group();
+  sky.add(nightSky);
+  const show = (m, order) => {
+    m.frustumCulled = false;
+    m.renderOrder = order;
+    nightSky.add(m);
+  };
+  new T.TextureLoader().load('./bima-sakti.webp', (t) => {
+    Object.assign(t, {
+      colorSpace: T.SRGBColorSpace,
+      wrapS: T.RepeatWrapping,
+      minFilter: T.LinearFilter,
+      generateMipmaps: false,
+    });
+    starU.uMap.value = t;
+    show(
+      new T.Mesh(
+        new T.SphereGeometry(2500, 48, 24),
+        new T.ShaderMaterial({
+          side: T.BackSide,
+          depthWrite: false,
+          uniforms: starU,
+          vertexShader:
+            'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `varying vec3 vD; uniform sampler2D uMap; uniform float uOn; void main() { vec3 d = normalize(vD);
+          vec3 c = texture2D(uMap, vec2(fract(atan(d.x, -d.z) / 6.2831853), (degrees(asin(d.y)) + 8.0) / 98.0)).rgb;
+          gl_FragColor = vec4(c * uOn, 1.0);
+          #include <colorspace_fragment>
+          gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 200.0;
+        }`,
+        }),
+      ),
+      -2,
+    );
+  });
+  fetch('./bintang.bin')
+    .then((r) => r.arrayBuffer())
+    .then((buf) => {
+      const v = new DataView(buf),
+        n = buf.byteLength / 8,
+        pos = new Float32Array(n * 3),
+        star = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 3; k++) pos[i * 3 + k] = (v.getInt16(i * 8 + k * 2, true) / 32767) * 2000;
+        star[i * 2] = v.getUint8(i * 8 + 6) / 25 - 2;
+        star[i * 2 + 1] = v.getUint8(i * 8 + 7) / 100 - 0.5;
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3));
+      g.setAttribute('star', new T.BufferAttribute(star, 2));
+      show(
+        new T.Points(
+          g,
+          new T.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+            uniforms: starU,
+            vertexShader: `attribute vec2 star; uniform float uPx, uOn, uZoom; varying vec3 vC;
+            void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); float f = uZoom * pow(10.0, -0.4 * star.x), b = star.y;
+              gl_PointSize = uPx * (1.5 + 5.0 * pow(f, 0.3));
+              vec3 c = b < 0.4 ? mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.98, 0.95), (b + 0.4) / 0.8) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.7, 0.42), clamp((b - 0.4) / 1.4, 0.0, 1.0));
+              vC = c * uOn * min(2.6 * pow(f, 0.42), 1.7); }`,
+            fragmentShader: `varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
+              gl_FragColor = vec4(vC * (exp(-r * r * 9.0) + 0.12 * exp(-r * r * 2.5)) * smoothstep(1.0, 0.7, r), 1.0);
+              #include <colorspace_fragment>
+            }`,
+          }),
+        ),
+        -1,
+      );
+    })
+    .catch(() => {}); // internet putus: langitnya hitam polos, gamenya tetap jalan
+}
+
 // ---------- dipanggil dari app.js ----------
+export function setTime(name) {
+  const t = TIMES[name];
+  night = name === 'malam';
+  SUN.set(...t.sun).normalize();
+  EARTH.set(...t.earth).normalize();
+  LIGHT.copy(night ? EARTH : SUN);
+  EARTH_DEG = t.deg;
+  [EARTH_AZ, EARTH_EL] = azel(EARTH);
+  [lightAz] = azel(LIGHT);
+
+  // Bumi, silaunya, dan Bulan pembanding
+  const lon0 = new T.Vector3(...t.lon0),
+    axis = new T.Vector3(...t.axis),
+    at = EARTH.clone().multiplyScalar(far),
+    size = rad(EARTH_DEG);
+  earthU.uView.value.copy(EARTH).negate();
+  earth.ball.matrix.makeBasis(lon0, axis, new T.Vector3().crossVectors(lon0, axis)).scale(vs.setScalar(size)).setPosition(at);
+  earth.halo.position.copy(at);
+  earth.halo.scale.setScalar(size * 1.02);
+  earth.glow.position.copy(at).multiplyScalar(0.98);
+  earth.glow.lookAt(0, 0, 0);
+  earth.glow.visible = night;
+  twin
+    .crossVectors(EARTH, up)
+    .normalize()
+    .multiplyScalar(Math.tan(2.35 * D))
+    .add(EARTH)
+    .normalize();
+  ghostMoon.disc.position.copy(twin).multiplyScalar(far);
+  ghostMoon.disc.lookAt(0, 0, 0);
+  daySky.visible = !night;
+  daySky.glare.position.copy(SUN).multiplyScalar(far);
+  daySky.glare.lookAt(0, 0, 0);
+  daySky.disc.position.copy(SUN).multiplyScalar(far * 0.99);
+  daySky.disc.lookAt(0, 0, 0);
+  if (night) loadNight();
+  if (nightSky) nightSky.visible = night;
+  starU.uOn.value = 0; // bintangnya nongol pelan-pelan, kayak mata yang baru biasa gelap
+
+  // cahaya di tanah
+  shared.uLight.value.set(...(night ? [0.42, 0.5, 0.61] : [1.62, 1.56, 1.47]));
+  lamp.color.set(night ? 0xc9dcff : 0xfff3e2);
+  lamp.intensity = night ? 1.4 : 4.4;
+  lamp.shadow.radius = night ? 3.4 : 1.6; // Bumi hampir 4 kali lebih lebar dari Matahari, bayangannya lebih lembut
+  bounce.intensity = night ? 0.18 : 0.62;
+  prints.material.color.setScalar(night ? 0.32 : 1);
+  lampRight.crossVectors(up, LIGHT).normalize();
+  lampUp.crossVectors(LIGHT, lampRight);
+  if (map) farShadow();
+  dirty = true;
+}
+// bayangan modul: 13 meter, menjauh dari sumber cahaya
+function farShadow() {
+  const q = farShade.geometry.attributes.position,
+    l = Math.hypot(LIGHT.x, LIGHT.z),
+    sx = -LIGHT.x / l,
+    sz = -LIGHT.z / l;
+  for (let k = 0, j = 0; j <= 30; j++)
+    for (let i = 0; i <= 6; i++, k++) {
+      const u = j / 30,
+        w = (i / 6 - 0.5) * 2 * (u < 0.45 ? 2.15 : 2.15 - (u - 0.45) * 2.6) * (u > 0.93 ? 0.6 : 1),
+        x = LANDER.x + sx * u * 12.6 - sz * w,
+        z = LANDER.z + sz * u * 12.6 + sx * w;
+      q.setXYZ(k, x, ground(map, x, z) + 0.02, z);
+    }
+  q.needsUpdate = true;
+}
 export function resize(w, h, ratio) {
   W = w;
   H = h;
   gl.setPixelRatio(ratio);
   gl.setSize(w, h, false);
-  glow.material.uniforms.uPx.value = gl.getPixelRatio();
+  glow.material.uniforms.uPx.value = starU.uPx.value = gl.getPixelRatio();
   dirty = true;
 }
 export function load(m) {
@@ -916,19 +1092,7 @@ export function load(m) {
   });
   p.needsUpdate = true;
   flag.position.set(FLAG.x, ground(map, FLAG.x, FLAG.z), FLAG.z);
-  // bayangan modul: 13 meter, menjauh dari Matahari
-  const q = farShade.geometry.attributes.position,
-    sx = -SUN.x / Math.hypot(SUN.x, SUN.z),
-    sz = -SUN.z / Math.hypot(SUN.x, SUN.z);
-  for (let k = 0, j = 0; j <= 30; j++)
-    for (let i = 0; i <= 6; i++, k++) {
-      const u = j / 30,
-        w = (i / 6 - 0.5) * 2 * (u < 0.45 ? 2.15 : 2.15 - (u - 0.45) * 2.6) * (u > 0.93 ? 0.6 : 1),
-        x = LANDER.x + sx * u * 12.6 - sz * w,
-        z = LANDER.z + sz * u * 12.6 + sx * w;
-      q.setXYZ(k, x, ground(map, x, z) + 0.02, z);
-    }
-  q.needsUpdate = true;
+  farShadow();
   printed = 0;
   walked(0.2, -0.2, FLAG.x + 0.5, FLAG.z + 0.35);
   walked(FLAG.x + 0.3, FLAG.z + 0.9, 0, 0.4);
@@ -952,6 +1116,8 @@ export function place(v, b, dt, now) {
   skyCam.updateProjectionMatrix();
   skyCam.updateMatrixWorld();
   shared.uEye.value.set(v.x, v.z);
+  starU.uZoom.value = (58 / cam.fov) ** 1.6; // makin di-zoom, bintang yang redup ikut nongol
+  if (night) starU.uOn.value += (1 - starU.uOn.value) * (1 - Math.exp(-dt * 1.3));
 
   body.visible = b.show;
   body.position.set(b.x, b.y, b.z);
@@ -987,7 +1153,7 @@ export function place(v, b, dt, now) {
     c = t.dot(lampUp);
   t.addScaledVector(lampRight, Math.round(a / sx) * sx - a).addScaledVector(lampUp, Math.round(c / sy) * sy - c);
   lamp.target.position.copy(t);
-  lamp.position.copy(t).addScaledVector(SUN, 70);
+  lamp.position.copy(t).addScaledVector(LIGHT, 70);
   farShade.material.opacity = 0.93 * smooth(28, 38, Math.hypot(t.x - LANDER.x, t.z - LANDER.z));
   if (
     last.x !== b.x ||
@@ -1002,8 +1168,8 @@ export function place(v, b, dt, now) {
     dirty = true;
   Object.assign(last, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, tx: t.x, tz: t.z, s: b.swing });
 
-  // mata nyesuain pas ngadep Matahari
-  const toSun = Math.cos((v.yaw - SUN_AZ) * D);
+  // mata nyesuain pas ngadep Matahari, atau ngadep Bumi pas malam
+  const toSun = Math.cos((v.yaw - lightAz) * D);
   shared.uGain.value += (1 + 2.2 * smooth(-0.35, 0.8, toSun) - shared.uGain.value) * (1 - Math.exp(-dt * 2.2));
 }
 export function draw(focus = 0) {
@@ -1031,7 +1197,8 @@ export const skyPoint = (name) =>
 export const worldPoint = (x, y, z) => toScreen(p3.set(x, y, z).project(cam));
 export const setFlat = (on) => {
   earthU.uFlat.value = on; // cuma buat tes: Bumi hijau polos biar gampang diukur
-  earthU.halo.visible = !on;
+  earth.halo.visible = !on;
+  earth.glow.visible = !on && night;
 };
 export const stats = () => ({ triangles: gl.info.render.triangles, calls: gl.info.render.calls });
-export { MOON_DEG };
+setTime('siang');

@@ -74,6 +74,34 @@ button:focus-visible {
   pointer-events: auto;
 }
 
+[data-mode='santai'] .mode-oksigen,
+[data-mode='oksigen'] .mode-santai,
+[data-mode='santai'] #oksigen {
+  display: none;
+}
+[data-fase='main'] #menu {
+  pointer-events: auto;
+}
+#menu {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  top: calc(12px + var(--aman-atas));
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+}
+#menu svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
 #oksigen {
   position: fixed;
   left: 20px;
@@ -399,6 +427,9 @@ h2 {
   line-height: 1.05;
   letter-spacing: -0.015em;
 }
+.langit {
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75);
+}
 .panel p {
   margin-top: 10px;
   font-size: 17px;
@@ -418,6 +449,48 @@ h2 {
 }
 .besar:active {
   background: #fff;
+}
+.tipis {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 2px 0 -6px;
+  background: none;
+  font-weight: 600;
+  color: var(--redup);
+}
+.pilih {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.09);
+}
+.pilih button {
+  height: 48px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 600;
+  color: var(--redup);
+}
+.pilih [aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--tulang);
+}
+.panel #tanggal {
+  margin: 10px 8px 4px;
+  font-size: 15px;
+  color: var(--redup);
+}
+.panel .kredit {
+  margin: 8px 8px 0;
+  font-size: 12px;
+  color: var(--redup);
+}
+.kredit a {
+  color: inherit;
 }
 #suar {
   padding: 0 8px;

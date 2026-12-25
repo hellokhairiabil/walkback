@@ -10,7 +10,7 @@ PUBLIC = pathlib.Path(__file__).parent / 'public'
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 LAYAR = {'hp kecil': (360, 640), 'hp biasa': (390, 760), 'hp tinggi': (412, 915), 'hp miring': (844, 390), 'laptop': (1280, 720)}
 BIASA = LAYAR['hp biasa']
-EARTH_DEG = 1.954  # lebar Bumi dari Mare Crisium, 17 Agustus 2045 jam 15.30 WIB
+LEBAR = {'siang': 1.954, 'malam': 2.048}  # derajat. Lebar Bumi dari Mare Crisium, 17 Agustus 2045 jam 15.30 WIB dan 15 Juni 2026 jam 11.07 WIB
 KIRA_KIRA_BEBAN = 400_000  # segitiga per gambar, biar kuat di HP
 
 
@@ -59,7 +59,25 @@ jari = lambda page, id, tipe, x=0, y=0, sel=None: page.evaluate(JARI, [id, tipe,
 
 
 def mulai(page):
-    jalan(page, 0.7); page.locator('#mulai').click(); jalan(page, 1.3); page.evaluate('U.go()')
+    """Tantangan oksigen, selalu siang."""
+    jalan(page, 0.7); page.locator('#tantangan').click(); page.locator('#mulai').click(); jalan(page, 1.3); page.evaluate('U.go()')
+
+
+def santai(page, waktu='malam'):
+    jalan(page, 0.7); page.locator(f'#judul [data-waktu={waktu}]').click(); page.locator('#santai').click(); jalan(page, 1.3); page.evaluate('U.go()')
+
+
+def terang_langit(page):
+    """Rata-rata terang langit di sebelah Bumi, 0 sampai 255."""
+    x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); dpr = page.evaluate('devicePixelRatio'); im = Image.open(io.BytesIO(page.screenshot())).convert('L')
+    px = im.crop([int(v * dpr) for v in (x + 30, y - 25, x + 80, y + 25)]).getdata(); return sum(px) / len(px)
+
+
+def cek_lebar(page, nama, waktu, ukuran):
+    for f, mode in ((0, 'biasa'), (1, 'Fokus')):
+        px = lebar_bumi(page, f); i = info(page); harus = ukuran[1] * math.tan(math.radians(LEBAR[waktu] / 2)) / math.tan(math.radians(i['fov'] / 2))
+        cek(f'{nama}: lebar Bumi di kamera {mode} pas {LEBAR[waktu]} derajat', abs(px - harus) < 0.9, f"{px:.1f} px, hitungan {harus:.1f}, {px * i['mm']:.1f} mm")
+    cek(f'{nama}: di Fokus, lebar di layar = ukuran asli', abs(px * i['mm'] - 2 * i['eyeMm'] * math.tan(math.radians(LEBAR[waktu] / 2))) < 0.35)
 
 
 def lebar_bumi(page, fokus):
@@ -80,9 +98,12 @@ with sync_playwright() as p:
     # ---------- semua ukuran layar ----------
     for nama, ukuran in LAYAR.items():
         page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran
-        jalan(page, 2); x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); judul, kartu = isi(page, '#judul .langit'), kotak(page, '#judul .kartu')
-        cek(f'{nama}: judul, kartu, dan Bumi nggak saling nutupin', not tabrak(judul, kartu) and not tabrak([x - 14, y - 14, x + 14, y + 14], judul) and y > 14 and kartu[3] <= h and kartu[0] >= 0 and kartu[2] <= w, f'Bumi di {x:.0f},{y:.0f}')
-        simpan(page, nama + ' 1 judul'); mulai(page)
+        for mode in ('santai', 'oksigen'):
+            if mode == 'oksigen': page.locator('#tantangan').click()
+            jalan(page, 2); x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); judul, kartu = isi(page, '#judul .langit'), kotak(page, f'#judul .kartu.mode-{mode}')
+            cek(f'{nama}, {mode}: judul, kartu, dan Bumi nggak saling nutupin', not tabrak(judul, kartu) and not tabrak([x - 14, y - 14, x + 14, y + 14], judul) and y > 14 and kartu[3] <= h and kartu[0] >= 0 and kartu[2] <= w, f'Bumi di {x:.0f},{y:.0f}')
+            simpan(page, f'{nama} 1 judul {mode}')
+        page.locator('#balik').click(); mulai(page)
         taruh(page, x=-30, z=-4, o2=64, far=40); page.evaluate('U.look({ free: 1 })'); jalan(page, 2.5)
         x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); bumi = [x - 12, y - 12, x + 12, y + 12]
         K = {'oksigen': kotak(page, '#oksigen'), 'arah': isi(page, '#radio'), 'fokus': kotak(page, '#fokus'), 'lompat': kotak(page, '#lompat'), 'bumi': bumi}
@@ -90,11 +111,27 @@ with sync_playwright() as p:
         cek(f'{nama}: pas berhenti, Bumi kelihatan dan nggak ada yang nabrak', not nabrak and 0 < x < w and 0 < y < h * 0.4, ', '.join(nabrak)); simpan(page, nama + ' 2 main')
         cek(f'{nama}: tombol minimal 48 px dan muat di layar', all(K[k][2] - K[k][0] >= 48 and K[k][3] - K[k][1] >= 48 and K[k][2] <= w and K[k][3] <= h for k in ('fokus', 'lompat')))
         beban = page.evaluate('U.G.stats()'); cek(f'{nama}: beban gambar wajar', beban['triangles'] < KIRA_KIRA_BEBAN and beban['calls'] < 180, f"{beban['triangles']} segitiga, {beban['calls']} panggilan")
-        for f, mode in ((0, 'biasa'), (1, 'Fokus')):
-            px = lebar_bumi(page, f); i = info(page); harus = h * math.tan(math.radians(EARTH_DEG / 2)) / math.tan(math.radians(i['fov'] / 2))
-            cek(f'{nama}: lebar Bumi di kamera {mode} pas {EARTH_DEG} derajat', abs(px - harus) < 0.9, f"{px:.1f} px, hitungan {harus:.1f}, {px * i['mm']:.1f} mm")
-        cek(f'{nama}: di Fokus, lebar di layar = ukuran asli', abs(px * i['mm'] - 2 * i['eyeMm'] * math.tan(math.radians(EARTH_DEG / 2))) < 0.35)
+        cek_lebar(page, nama, 'siang', ukuran)
         cek(f'{nama}: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    # ---------- santai: malam, jeda, ganti ke siang ----------
+    for nama in ('hp biasa', 'hp miring', 'laptop'):
+        ukuran = LAYAR[nama]; page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; page.wait_for_load_state('networkidle')
+        cek(f'{nama}, santai: kredit langit kelihatan', 'ESA/Gaia/DPAC' in teks(page, '.kredit')); santai(page); taruh(page, x=-30, z=-4, far=40); page.evaluate('U.look({ free: 1 })'); jalan(page, 4)
+        x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); K = {'jeda': kotak(page, '#menu'), 'fokus': kotak(page, '#fokus'), 'lompat': kotak(page, '#lompat'), 'bumi': [x - 13, y - 13, x + 13, y + 13]}
+        nabrak = [f'{i}+{j}' for i in K for j in K if i < j and tabrak(K[i], K[j])]
+        cek(f'{nama}, santai: nggak ada bar oksigen, langitnya kosong dari tulisan', not page.locator('#oksigen').is_visible() and teks(page, '#radio') == '' and not nabrak and 0 < x < w and 0 < y < h * 0.4, ', '.join(nabrak)); simpan(page, nama + ' 3 malam')
+        malam = terang_langit(page); cek_lebar(page, nama + ', malam', 'malam', ukuran); page.evaluate('U.look({ focus: 0, free: 1 })'); jalan(page, 1)
+        page.locator('#menu').click(); beku = S(page)['t']; jalan(page, 2); cek(f'{nama}, santai: tombol jeda', fase(page) == 'jeda' and S(page)['t'] == beku); simpan(page, nama + ' 4 jeda')
+        page.locator('#jeda [data-waktu=siang]').click(); page.locator('#lanjut').click(); page.evaluate('U.look({ yaw: U.G.EARTH_AZ, pitch: U.G.EARTH_EL - 5 })'); jalan(page, 1); siang = terang_langit(page)
+        cek(f'{nama}: malam ada Bima Sakti, siang langitnya hitam', malam > 25 and siang < 1, f'{malam:.0f} dan {siang:.1f}'); simpan(page, nama + ' 5 siang')
+        page.locator('#menu').click(); jalan(page, 0.5); page.locator('#keluar').click(); cek(f'{nama}, santai: Ke awal', fase(page) == 'judul' and page.locator('#santai').is_visible())
+        cek(f'{nama}, santai: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+    page = buka(); santai(page); page.evaluate('U.look({ free: 1 })'); jari(page, 1, 'down', 200, 200); jari(page, 1, 'move', 200, 420); jari(page, 1, 'up', 200, 420); tinggi = info(page)['pitch']; jalan(page, 6)
+    cek('Lagi lihat bintang di atas: kameranya nggak ditarik balik', tinggi > 20 and abs(info(page)['pitch'] - tinggi) < 1, f'{tinggi:.0f} derajat'); jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 500); jalan(page, 3)
+    cek('Begitu lari, kameranya lihat tanah lagi', info(page)['pitch'] < -6); jari(page, 1, 'up'); taruh(page, x=-0.6, z=0.3, vx=0, vz=0, far=50, mode='main'); jalan(page, 1)
+    jari(page, 4, 'down', 195, 586, '#tugas'); jalan(page, 3.8); cek('Santai: naik tangga balik ke judul', fase(page) == 'judul' and page.evaluate("document.body.dataset.waktu || document.body.dataset.mode") == 'santai')
+    page.locator('#tantangan').click(); siang = page.evaluate('U.G.EARTH_DEG'); page.locator('#balik').click(); cek('Tantangan selalu siang, balik lagi ke malam', siang == LEBAR['siang'] and page.evaluate('U.G.EARTH_DEG') == LEBAR['malam']); page.context.close()
 
     # ---------- gerak pakai jempol ----------
     page = buka(); mulai(page)
@@ -168,7 +205,7 @@ with sync_playwright() as p:
     tahan[0].abort(); page.wait_for_timeout(500); cek('Internet putus pas dimuat: disuruh cek internet', pesan(page).startswith('Gagal dimuat.'), pesan(page)); page.context.close()
 
     # ---------- tanpa alat tes, loop asli, jari asli ----------
-    page = buka((300, 560), 3, hook=False); page.wait_for_selector('body.siap', timeout=60000); page.wait_for_timeout(1500); page.locator('#mulai').tap(); page.wait_for_function("document.body.dataset.fase === 'main'", timeout=60000)
+    page = buka((300, 560), 3, hook=False); page.wait_for_selector('body.siap', timeout=60000); page.wait_for_timeout(1500); page.locator('#tantangan').tap(); page.locator('#mulai').tap(); page.wait_for_function("document.body.dataset.fase === 'main'", timeout=60000)
     cdp = page.context.new_cdp_session(page); cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 110, 'y': 460}]}); cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 110, 'y': 390}]})
     page.wait_for_function("parseInt(document.getElementById('persen').textContent) < 97", timeout=60000); ada = page.locator('#stik.ada').count(); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); page.wait_for_timeout(300)
     lebar = page.evaluate("document.getElementById('layar').width"); cek('Loop asli: stik ikut jari, oksigen jalan, nggak ada error', ada and page.locator('#stik.ada').count() == 0 and not page.salah, '; '.join(page.salah)[:200])

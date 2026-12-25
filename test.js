@@ -1,6 +1,7 @@
 // Tes aturan main, tanpa browser: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as R from './public/rules.js';
 
 const { CFG: C } = R,
@@ -411,4 +412,48 @@ test('kalau gagal, sebabnya nyambung', () => {
   assert.ok(causes('asal gas, yang terjauh').filter((c) => c === 'jatuh').length > causes('asal gas, yang terjauh').length * 0.7);
   assert.ok(causes('jalan terus, kawah jauh').every((c) => c === 'pelan' || c === 'telat'));
   assert.ok(causes('spam lompat sambil lari').filter((c) => c === 'lompat').length > N * 0.7);
+});
+
+// ---------- santai ----------
+test('santai: 20 menit jalan, lari, lompat, dan jatuh, oksigennya tetap penuh', () => {
+  const S = R.newRound(mapOf(4), true),
+    r = R.rng(4);
+  for (let k = 0; k < 300; k++) run(S, { yaw: 360 * r(), go: r(), jump: r() < 0.3 }, 4);
+  assert.ok(S.falls > 0 && S.jumps > 0 && S.t > 1190);
+  assert.deepEqual([S.o2, S.zone, S.end], [100, 'jalan', null]);
+  assert.ok(!S.events.some((e) => e.type === 'tanda' || e.type === 'habis'));
+});
+test('santai: naik tangga = selesai', () => {
+  const S = R.newRound(flat(), true);
+  S.far = 50;
+  run(S, { ...STOP, hold: true }, 9);
+  assert.equal(S.end.home, true);
+});
+
+// ---------- langit malam ----------
+test('bintangnya di tempat yang bener', () => {
+  const b = fs.readFileSync(new URL('./public/bintang.bin', import.meta.url)),
+    star = (mag, near) => {
+      // cari bintang seterang itu yang paling dekat ke arah yang diminta
+      const az = near[0] * D,
+        el = near[1] * D,
+        p = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
+      let best = null;
+      for (let i = 0; i < b.length; i += 8) {
+        if (Math.abs(b[i + 6] / 25 - 2 - mag) > 0.03) continue;
+        const v = [0, 2, 4].map((k) => b.readInt16LE(i + k) / 32767),
+          dot = v[0] * p[0] + v[1] * p[1] + v[2] * p[2];
+        if (!best || dot > best.dot) best = { v, dot };
+      }
+      return best.v;
+    },
+    apart = (a, c) => Math.acos(a[0] * c[0] + a[1] * c[1] + a[2] * c[2]) / D;
+  const vega = star(0.03, [335, 37]),
+    altair = star(0.76, [301, 64]),
+    deneb = star(1.25, [5, 47]),
+    antares = star(1.06, [260, 11]);
+  // jarak antar bintang dari katalog, nggak tergantung hitungan arah langitnya
+  assert.ok(Math.abs(apart(vega, altair) - 34.2) < 0.1, apart(vega, altair));
+  assert.ok(Math.abs(apart(vega, deneb) - 23.8) < 0.1, apart(vega, deneb));
+  assert.ok(Math.abs(apart(altair, antares) - 60.4) < 0.4, apart(altair, antares));
 });
