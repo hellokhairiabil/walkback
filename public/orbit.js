@@ -113,7 +113,7 @@ const EARTH = /* glsl */ `
   float chapman(float x, float c) { float k = sqrt(1.5708 * x); if (c >= 0.0) return k / ((k - 1.0) * c + 1.0); float s = sqrt(max(1.0 - c * c, 0.0)); return 2.0 * k * exp(min(x - x * s, 50.0)) * sqrt(s) - k / ((k - 1.0) * -c + 1.0); }
   // sisa cahaya Matahari sampai di ketinggian h, kalau sinus tinggi Mataharinya m
   vec3 sampai(float h, float m) {
-    h = max(h, 0.0); float s2 = (1.0 - m * m) * pow((R + h) / (R + 25.0), 2.0), oz = 1.0 / sqrt(max(1.0 - s2, 0.006));
+    h = max(h, 0.0); float k = (R + h) / (R + 25.0), s2 = (1.0 - m * m) * k * k, oz = 1.0 / sqrt(max(1.0 - s2, 0.006));
     if (m < 0.0) oz = 2.0 * 11.3 - min(oz, 11.3);
     return exp(-min(BR * HR * exp(-h / HR) * chapman((R + h) / HR, m) + BM * 1.1 * HM * exp(-h / HM) * chapman((R + h) / HM, m) + OZ * oz, vec3(60.0)));
   }
@@ -123,10 +123,10 @@ const EARTH = /* glsl */ `
     float akhir = tembus ? 0.0 : length(uEye + d * t1) - R;
     for (int i = 0; i < n; i++) {
       float u, ta;
-      if (i < S) { u = float(i + 1) / float(S); float a = akhir + (AIR - akhir) * (exp(4.6 * (1.0 - u)) - 1.0) / 98.5; if (tembus) a = rendah + (AIR - rendah) * pow(1.0 - u, 2.0); ta = i == S - 1 && !tembus ? t1 : tembus && i == S - 1 ? -b : kena(b, a, -1.0); }
+      if (i < S) { u = float(i + 1) / float(S); float a = akhir + (AIR - akhir) * (exp(4.6 * (1.0 - u)) - 1.0) / 98.5; if (tembus) a = rendah + (AIR - rendah) * (1.0 - u) * (1.0 - u); ta = i == S - 1 && !tembus ? t1 : tembus && i == S - 1 ? -b : kena(b, a, -1.0); }
       else { u = float(i - S + 1) / float(S); ta = kena(b, rendah + (AIR - rendah) * u * u, 1.0); }
-      float dt = max(ta - t, 0.0), tm = t + dt * 0.5; vec3 p = uEye + d * tm; float r = length(p), h = max(r - R, 0.0), m = dot(p, uSun) / r, er = exp(-h / HR), em = exp(-h / HM);
-      vec3 k = BR * er + BM * 1.1 * em + OZ * exp(-pow((h - 25.0) / 9.0, 2.0)) / 16.0, lama = exp(-od - k * dt * 0.5);
+      float dt = max(ta - t, 0.0), tm = t + dt * 0.5; vec3 p = uEye + d * tm; float r = length(p), h = max(r - R, 0.0), m = dot(p, uSun) / r, er = exp(-h / HR), em = exp(-h / HM), oz = (h - 25.0) / 9.0;
+      vec3 k = BR * er + BM * 1.1 * em + OZ * exp(-oz * oz) / 16.0, lama = exp(-od - k * dt * 0.5);
       L += lama * dt * sampai(h, m) * (BR * er * (pr + 0.035) + BM * em * pm);
       od += k * dt; t = ta;
     }
@@ -184,9 +184,9 @@ const EARTH = /* glsl */ `
         vec3 langit = vec3(0.05, 0.10, 0.2) * smoothstep(-0.12, 0.35, l.z);
         col = warna * (sinar * max(l.z, 0.0) + langit * 0.7);
         vec3 v = -d, hv = normalize(uSun + v); float nh = max(dot(n, hv), 0.001), nv = max(dot(n, v), 0.03), tan2 = (1.0 - nh * nh) / (nh * nh), kasar = 0.022 + 0.02 * textureLod(uPuff, q * KM / 210.0, 0.0).b;
-        float kaca = 0.02 + 0.98 * pow(1.0 - max(dot(v, hv), 0.0), 5.0); col += sinar * laut * kaca * exp(-tan2 / kasar) / (kasar * pow(nh, 4.0) * 4.0 * nv) * smoothstep(-0.02, 0.1, l.z);
+        float kaca = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, hv), 0.0, 1.0), 5.0); col += sinar * laut * kaca * exp(-tan2 / kasar) / (kasar * pow(nh, 4.0) * 4.0 * nv) * smoothstep(-0.02, 0.1, l.z);
         float bulan = max(dot(n, uMoon), 0.0); vec3 hm = normalize(uMoon + v); float nm = max(dot(n, hm), 0.001); col += uNight * vec3(0.55, 0.68, 1.0) * (warna * bulan * 0.055 + laut * 0.0011 * exp(-(1.0 - nm * nm) / (nm * nm) / 0.05) / nv);
-        col += lampu(q, kt) * smoothstep(0.03, -0.09, l.z) + warna * kilat(Q) * 2.0;
+        col += lampu(q, kt) * (1.0 - smoothstep(-0.09, 0.03, l.z)) + warna * kilat(Q) * 2.0;
       }
 
       // awan
@@ -197,7 +197,7 @@ const EARTH = /* glsl */ `
         vec3 sinar = sampai(a, l.z), langit = vec3(0.10, 0.155, 0.255) * smoothstep(-0.15, 0.4, l.z) + sinar * 0.10 * max(l.z, 0.0);
         vec3 putih = sinar * mix(lembut * 0.55, max(kena1, 0.0) * 0.75 + lembut * 0.35, 0.65) * mix(0.16, 1.0, teduh) * smoothstep(-0.09, 0.02, l.z + a * 0.004) + langit * celah;
         vec3 lm = vec3(dot(uMoon, E), dot(uMoon, U), dot(uMoon, up)); putih += uNight * vec3(0.55, 0.68, 1.0) * 0.055 * (0.25 + 0.75 * max(dot(nn, lm), 0.0)) * celah;
-        putih += kilat(P) * (0.35 + 1.1 * (1.0 - nn.z) + 0.8 * (1.0 - c)) + lampu(g, km * 9.0) * 0.12 * smoothstep(0.03, -0.09, l.z);
+        putih += kilat(P) * (0.35 + 1.1 * (1.0 - nn.z) + 0.8 * (1.0 - c)) + lampu(g, km * 9.0) * 0.12 * (1.0 - smoothstep(-0.09, 0.03, l.z));
         col = mix(col, putih * (0.6 + 0.32 * smoothstep(0.25, 1.0, c)), tutup); t1 = tembus ? t : mix(tG, t, tutup);
         if (tembus && tutup > 0.5) tembus = false;
       }
@@ -207,7 +207,7 @@ const EARTH = /* glsl */ `
     else tutupLangit = 0.0;
     // cahaya udara malam: lapisan tipis 95 km di atas tanah
     if (b < 0.0) { float x = (rendah - 93.0) / 5.0; float g = rendah > 0.0 ? exp(-x * x) + 0.28 * smoothstep(20.0, 90.0, rendah) * step(rendah, 93.0) : 0.05 * smoothstep(-1200.0, 0.0, rendah);
-      vec3 q = uEye - d * b; float gelap = smoothstep(0.02, -0.2, dot(normalize(q), uSun)); col += uNight * gelap * g * vec3(0.040, 0.046, 0.018) * 0.55; }
+      vec3 q = uEye - d * b; float gelap = 1.0 - smoothstep(-0.2, 0.02, dot(normalize(q), uSun)); col += uNight * gelap * g * vec3(0.040, 0.046, 0.018) * 0.55; }
     col = gamma(film(col)) + (acakan - 0.5) / 255.0;
     gl_FragColor = vec4(col, tutupLangit);
   }`;
@@ -293,7 +293,15 @@ export function makeEarth(gl, dir = 'orbit/') {
         ['uTinggiJ', 'jauh-tinggi'],
         ['uTanahJ', 'jauh-tanah', 1],
         ['uLampuJ', 'jauh-lampu'],
-      ].map(async ([u, f, srgb]) => (U[u].value = await map(dir + f, srgb))),
+      ].map(async ([u, f, srgb]) => gl.initTexture((U[u].value = await map(dir + f, srgb)))),
     );
-  return { U, load, draw: (target = null) => pass(earth, target) };
+  // shadernya panjang. Disusun duluan di belakang layar, biar layarnya nggak beku pas gambar pertama
+  const warm = (target) => {
+    mesh.material = earth;
+    gl.setRenderTarget(target);
+    const done = gl.compileAsync(scene, cam);
+    gl.setRenderTarget(null);
+    return done;
+  };
+  return { U, load, warm, draw: (target = null) => pass(earth, target) };
 }

@@ -53,6 +53,7 @@ flat.add(paste);
 let earth = null,
   spots = null,
   models = {},
+  warmed = false,
   W = 1,
   H = 1,
   ratio = 1,
@@ -94,13 +95,16 @@ export function load() {
       () => {},
     );
     set({});
+    tick(0); // lampu dan pantulannya harus udah ada, biar shader yang disusun udah yang bener
+    await Promise.all([earth.warm(small), gl.compileAsync(inside, cam)]);
+    warmed = true;
   })().catch((e) => {
     loading = null; // boleh dicoba lagi
     throw e;
   });
   return loading;
 }
-export const ready = () => !!spots;
+export const ready = () => warmed;
 
 // ---------- keadaan ----------
 export const now = { hour: 'siang', spot: 'cupola', t: 30, yaw: 0, pitch: 0, fov: 60, dark: 0, sunUp: 0, fade: 0, flash: 0 };

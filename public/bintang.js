@@ -42,7 +42,7 @@ export const starPoints = async (uniforms) =>
               vec3 c = b < 0.4 ? mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.98, 0.95), (b + 0.4) / 0.8) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.7, 0.42), clamp((b - 0.4) / 1.4, 0.0, 1.0));
               vC = mix(c, vec3(0.94, 0.97, 1.0), smoothstep(2.0, 4.5, star.x)) * seen * min(2.6 * pow(f, 0.42), 1.7); }`,
         fragmentShader: `varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
-              gl_FragColor = vec4(vC * (exp(-r * r * 9.0) + 0.12 * exp(-r * r * 2.5)) * smoothstep(1.0, 0.7, r), 1.0);
+              gl_FragColor = vec4(vC * (exp(-r * r * 9.0) + 0.12 * exp(-r * r * 2.5)) * (1.0 - smoothstep(0.7, 1.0, r)), 1.0);
               #include <colorspace_fragment>
             }`,
       }),

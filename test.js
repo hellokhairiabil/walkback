@@ -570,3 +570,13 @@ test('stasiun: Matahari di tempat yang bener menurut data NASA', () => {
     `${tinggi('siang')}, ${tinggi('senja')}, ${tinggi('malam')}`,
   );
 });
+
+// dua hal ini boleh dihitung beda-beda sama tiap kartu grafis: pow dari angka minus, dan smoothstep yang batasnya kebalik
+test('shader: nggak pakai hitungan yang hasilnya nggak pasti', () => {
+  for (const f of ['scene', 'orbit', 'bintang', 'stasiun']) {
+    const code = fs.readFileSync(new URL(`./public/${f}.js`, import.meta.url), 'utf8');
+    for (const [all, a, b] of code.matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g))
+      assert.ok(+a < +b, `${f}.js: ${all}`);
+    assert.ok(!/pow\([^;]*?, 2\.0\)/.test(code), `${f}.js: pow(x, 2.0), pakai x * x`);
+  }
+});

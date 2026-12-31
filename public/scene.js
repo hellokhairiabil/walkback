@@ -707,7 +707,7 @@ const glow = (() => {
       vertexShader: `attribute float on; uniform float uPx; varying float vOn;
         void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; vOn = on; gl_PointSize = uPx * (22.0 + 160.0 / max(-p.z, 4.0)); }`,
       fragmentShader: `varying float vOn; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
-        float v = (exp(-r * r * 26.0) * 1.3 + exp(-r * r * 5.0) * 0.42) * vOn * smoothstep(1.0, 0.75, r); gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * v + vec3(0.5, 0.5, 0.45) * exp(-r * r * 60.0) * vOn, 1.0); }`,
+        float v = (exp(-r * r * 26.0) * 1.3 + exp(-r * r * 5.0) * 0.42) * vOn * (1.0 - smoothstep(0.75, 1.0, r)); gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * v + vec3(0.5, 0.5, 0.45) * exp(-r * r * 60.0) * vOn, 1.0); }`,
     }),
   );
   m.frustumCulled = false;
