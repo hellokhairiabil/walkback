@@ -50,6 +50,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" /></svg>
     </button>
     <nav class="main">
+      <button id="teleskop" class="mode-santai"><span>Teleskop</span></button>
       <button id="fokus" aria-pressed="false"><span>Fokus</span></button>
       <button id="lompat"><span>Lompat</span></button>
     </nav>
@@ -60,6 +61,16 @@
       </svg>
       <span></span>
     </button>
+
+    <div id="lensa" aria-hidden="true"></div>
+    <section id="teropong" aria-label="Teleskop">
+      <div class="baris">
+        <output id="kali" for="zum">5 kali</output>
+        <button id="tutup">Balik</button>
+      </div>
+      <input id="zum" type="range" min="0" max="1" step="0.001" value="0" aria-label="Zoom teleskop" />
+      <p id="lensa-info" role="status"></p>
+    </section>
 
     <section id="judul" class="panel">
       <div class="langit">

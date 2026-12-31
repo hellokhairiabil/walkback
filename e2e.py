@@ -123,7 +123,7 @@ with sync_playwright() as p:
     for nama in ('hp biasa', 'hp miring', 'laptop'):
         ukuran = LAYAR[nama]; page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; page.wait_for_load_state('networkidle')
         cek(f'{nama}, santai: kredit langit kelihatan', 'ESA/Gaia/DPAC' in teks(page, '.kredit')); santai(page); taruh(page, x=-30, z=-4, far=40); page.evaluate('U.look({ free: 1 })'); jalan(page, 4)
-        x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); K = {'jeda': kotak(page, '#menu'), 'fokus': kotak(page, '#fokus'), 'lompat': kotak(page, '#lompat'), 'bumi': [x - 13, y - 13, x + 13, y + 13]}
+        x, y, _ = page.evaluate("U.G.skyPoint('bumi')"); K = {'jeda': kotak(page, '#menu'), 'fokus': kotak(page, '#fokus'), 'lompat': kotak(page, '#lompat'), 'teleskop': kotak(page, '#teleskop'), 'bumi': [x - 13, y - 13, x + 13, y + 13]}
         nabrak = [f'{i}+{j}' for i in K for j in K if i < j and tabrak(K[i], K[j])]
         cek(f'{nama}, santai: nggak ada bar oksigen, langitnya kosong dari tulisan', not page.locator('#oksigen').is_visible() and teks(page, '#radio') == '' and not nabrak and 0 < x < w and 0 < y < h * 0.4, ', '.join(nabrak)); simpan(page, nama + ' 3 malam')
         hitam = sebelah_bumi(page); cek_lebar(page, nama + ', malam', 'malam', ukuran)
@@ -142,6 +142,37 @@ with sync_playwright() as p:
     cek('Begitu lari, kameranya lihat tanah lagi', info(page)['pitch'] < -6); jari(page, 1, 'up'); taruh(page, x=-0.6, z=0.3, vx=0, vz=0, far=50, mode='main'); jalan(page, 1)
     jari(page, 4, 'down', 195, 586, '#tugas'); jalan(page, 3.8); cek('Santai: naik tangga balik ke judul', fase(page) == 'judul' and page.evaluate("document.body.dataset.waktu || document.body.dataset.mode") == 'santai')
     page.locator('#tantangan').click(); siang = page.evaluate('U.G.EARTH_DEG'); page.locator('#balik').click(); cek('Tantangan selalu siang, balik lagi ke malam', siang == LEBAR['siang'] and page.evaluate('U.G.EARTH_DEG') == LEBAR['malam']); page.context.close()
+
+    # ---------- teleskop ----------
+    def buka_lensa(page, tunggu=2):
+        page.locator('#teleskop').click(); jalan(page, 1); page.wait_for_function(f'U.lens().sharpness >= {tunggu}', timeout=30000); jalan(page, 0.5)
+    for nama in ('hp kecil', 'hp biasa', 'hp miring', 'laptop'):
+        ukuran = LAYAR[nama]; page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; santai(page); buka_lensa(page); l = page.evaluate('U.lens()'); atur = kotak(page, '#teropong')
+        cek(f'{nama}, teleskop: lingkarannya utuh, nggak nabrak tombol', l['cx'] - l['r'] >= 0 and l['cy'] - l['r'] >= 0 and l['cx'] + l['r'] <= w and l['cy'] + l['r'] <= h and not tabrak([l['cx'] - l['r'], l['cy'] - l['r'], l['cx'] + l['r'], l['cy'] + l['r']], atur) and atur[3] <= h and not page.locator('#lompat').evaluate('(q) => +getComputedStyle(q.closest(".main")).opacity'), f"jari-jari {l['r']:.0f}")
+        page.evaluate('U.G.setFlat(1)'); jalan(page, 1 / 60); im = Image.open(io.BytesIO(page.screenshot())).convert('RGB'); dpr = page.evaluate('devicePixelRatio'); y = int(l['cy'] * dpr); hijau = [i for i in range(im.width) if (lambda r, g, q: g > 90 and g > 2 * r and g > 2 * q)(*im.getpixel((i, y)))]; page.evaluate('U.G.setFlat(0)')
+        i = info(page); harus = min(2 * 5 * i['eyeMm'] * math.tan(math.radians(LEBAR['malam'] / 2)) / i['mm'], 2 * l['r']); cek(f'{nama}, teleskop: di 5 kali, Bumi 5 kali lebih lebar dari di mata', abs(len(hijau) / dpr - harus) < 2.5, f"{len(hijau) / dpr:.0f} px, hitungan {harus:.0f}"); simpan(page, nama + ' 8 teleskop 5 kali')
+        page.locator('#zum').focus(); page.keyboard.press('End'); jalan(page, 2.5); cek(f'{nama}, teleskop: penggeser mentok = 60 kali', teks(page, '#kali') == '60 kali', teks(page, '#kali')); simpan(page, nama + ' 9 teleskop 60 kali')
+        if nama == 'hp biasa':
+            # fotonya jatuh di tempat yang bener: warna di layar dibandingin sama warna di foto, di lintang bujur yang sama
+            foto = Image.open(PUBLIC / 'indonesia.webp').convert('L'); layar = Image.open(io.BytesIO(page.screenshot())).convert('L'); titik = [(-9 + 0.23 * a, 106.5 + 0.31 * c) for a in range(16) for c in range(24)]
+            pos = page.evaluate('(t) => t.map((q) => U.G.lensPoint(...q))', titik)
+            def cocok(geser):
+                A, B_ = [], []
+                for (la, lo), (px, py, _) in zip(titik, pos):
+                    if math.hypot(px - l['cx'], py - l['cy']) < l['r'] * 0.8: A.append(layar.getpixel((int((px + geser) * dpr), int(py * dpr)))); B_.append(foto.getpixel((int((lo - 94) / 48 * foto.width), int((9 - la) / 22 * foto.height))))
+                ma, mb = sum(A) / len(A), sum(B_) / len(B_); return sum((p - ma) * (q - mb) for p, q in zip(A, B_)) / math.sqrt(sum((p - ma) ** 2 for p in A) * sum((q - mb) ** 2 for q in B_))
+            pas, meleset = cocok(0), cocok(12); cek('Teleskop: Jawa ada di tempat yang bener', pas > 0.9 and pas > meleset + 0.2, f'kecocokan {pas:.2f}, digeser 12 px jadi {meleset:.2f}')
+            jkt, sby = page.evaluate('[U.G.lensPoint(-6.2, 106.85), U.G.lensPoint(-7.25, 112.75)]'); cek('Teleskop: jarak Jakarta ke Surabaya di layar sesuai skala', 210 < math.hypot(jkt[0] - sby[0], jkt[1] - sby[1]) < 235, f'{math.hypot(jkt[0] - sby[0], jkt[1] - sby[1]):.0f} px')
+            a = page.evaluate('U.lens()'); jari(page, 1, 'down', 200, 300); jari(page, 1, 'move', 260, 300); c = page.evaluate('U.lens()'); cek('Teleskop: digeser, gambarnya nempel di jari', abs((a['x'] - c['x']) / a['perPx'] - 60) < 1.5, f"{(a['x'] - c['x']) / a['perPx']:.1f} px"); jari(page, 1, 'up')
+            page.evaluate('U.lens({ x: 0, y: 0 })'); jalan(page, 2); cek('Teleskop: di luar foto dekat, zoom-nya mundur sendiri', teks(page, '#kali') == '22 kali', teks(page, '#kali'))
+            page.evaluate('U.lens({ x: 0, y: 0, want: 0 })'); jalan(page, 2); jari(page, 1, 'down', 150, 300); jari(page, 2, 'down', 250, 300); jari(page, 2, 'move', 350, 300); jalan(page, 1); cek('Teleskop: cubit buat deketin', 9 < page.evaluate('U.lens().zoom') < 11, f"{page.evaluate('U.lens().zoom'):.1f} kali"); jari(page, 1, 'up'); jari(page, 2, 'up')
+            page.locator('#tutup').click(); jalan(page, 1); cek('Teleskop: Balik, tombolnya muncul lagi', page.locator('#teleskop').is_visible() and page.evaluate('U.lens().k') == 0 and not page.evaluate("'teleskop' in document.body.dataset"))
+            page.locator('#teleskop').click(); jalan(page, 1); page.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }"); jalan(page, 0.2); cek('Teleskop: pindah app, jedanya bisa dipencet', fase(page) == 'jeda' and page.evaluate('U.lens().k') == 0); page.locator('#lanjut').click(); jalan(page, 0.2); cek('Teleskop: habis jeda balik ke mata biasa', fase(page) == 'main')
+        if nama == 'laptop': page.keyboard.press('Escape'); jalan(page, 1); cek('Laptop: Esc nutup teleskop, bukan jeda', fase(page) == 'main' and page.evaluate('U.lens().k') == 0); page.keyboard.press('t'); jalan(page, 1); cek('Laptop: T buka teleskop', page.evaluate('U.lens().k') == 1)
+        cek(f'{nama}, teleskop: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+    page = buka(); page.route('**/indonesia.webp', lambda r: r.abort()); santai(page); buka_lensa(page, 1); page.wait_for_function("document.getElementById('lensa-info').textContent.startsWith('Foto detailnya gagal')", timeout=20000); page.locator('#zum').focus(); page.keyboard.press('End'); jalan(page, 2.5)
+    cek('Foto dekat gagal dimuat: dikasih tau, Bumi utuhnya tetap ada', teks(page, '#kali') == '22 kali', teks(page, '#kali')); page.unroute('**/indonesia.webp'); page.locator('#tutup').click(); jalan(page, 1); buka_lensa(page); cek('Foto dekat dicoba lagi pas dibuka lagi', page.evaluate('U.lens().sharpness') == 2); page.context.close()
+    page = buka(); jalan(page, 0.7); page.locator('#tantangan').click(); page.locator('#mulai').click(); jalan(page, 1.3); page.evaluate('U.go()'); jalan(page, 0.5); cek('Tantangan oksigen: nggak ada teleskop', not page.locator('#teleskop').is_visible()); page.context.close()
 
     # ---------- gerak pakai jempol ----------
     page = buka(); mulai(page)

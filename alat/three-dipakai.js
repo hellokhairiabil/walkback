@@ -29,6 +29,7 @@ export {
   UniformsLib,
   Vector2,
   Vector3,
+  Matrix3,
   Matrix4,
   Quaternion,
   Euler,

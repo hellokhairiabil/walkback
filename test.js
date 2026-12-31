@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as R from './public/rules.js';
 import { TIMES } from './public/langit.js';
+import * as V from './public/teleskop.js';
 
 const { CFG: C } = R,
   DT = 1 / 60,
@@ -475,4 +476,45 @@ test('arah timur, atas, dan selatan tegak lurus, nggak kebalik', () => {
     assert.ok(dot([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], f[2]) > 0.999);
   }
   assert.ok(TIMES.siang.sun[1] > 0.3 && TIMES.malam.sun[1] < -0.3, 'malam: Matahari di bawah cakrawala');
+});
+
+// ---------- teleskop ----------
+const bola = Object.fromEntries(Object.entries(TIMES).map(([k, t]) => [k, V.globe(t)]));
+test('teleskop: titik di piringan Bumi dan lintang bujurnya bolak-balik cocok', () => {
+  for (const g of Object.values(bola))
+    for (const [lat, lon] of [V.JAWA, [-6.2, 106.8], [35, 105], [20, 80], [0, 140], [-25, 130]]) {
+      const p = V.spot(g, lat, lon),
+        q = V.under(g, p.x, p.y);
+      assert.ok(p.seen, `${lat},${lon} harusnya kelihatan dari Bulan`);
+      assert.ok(Math.abs(q.lat - lat) < 1e-6 && Math.abs(q.lon - lon) < 1e-6);
+    }
+  assert.equal(V.under(bola.malam, 1.1, 0), null, 'di luar Bumi');
+  assert.ok(!V.spot(bola.malam, 40, -75).seen, 'New York ada di sisi belakang');
+});
+test('teleskop: tengah Bumi pas di bawah Bulan, sesuai data NASA', () => {
+  const moon = [34217, 313647, 167549]; // posisi Bulan di metadata foto EPIC
+  const mid = V.under(bola.malam, 0, 0);
+  assert.ok(Math.abs(mid.lat - Math.asin(moon[2] / Math.hypot(...moon)) / D) < 0.4, `lintang ${mid.lat}`);
+});
+test('teleskop: utara di atas, timur di kanan', () => {
+  for (const g of Object.values(bola)) {
+    const jakarta = V.spot(g, -6.2, 106.8),
+      surabaya = V.spot(g, -7.25, 112.75),
+      pontianak = V.spot(g, 0, 109.3);
+    assert.ok(surabaya.x > jakarta.x && pontianak.y > jakarta.y);
+  }
+});
+test('teleskop: zoom nggak pernah lebih jauh dari tajamnya foto', () => {
+  assert.ok(Math.abs(V.sharpest({ lat: V.JAWA[0], lon: V.JAWA[1] }, 2) - V.ZOOM.max) < 1e-9);
+  assert.equal(V.sharpest({ lat: 35, lon: 105 }, 2), V.ZOOM.foto, 'Cina cuma ada di foto utuh');
+  assert.equal(V.sharpest({ lat: V.JAWA[0], lon: V.JAWA[1] }, 1), V.ZOOM.foto, 'foto dekatnya belum ada');
+  assert.equal(V.sharpest(null, 0), V.ZOOM.kecil);
+  // satu piksel foto nggak boleh jadi lebih dari 3 piksel layar HP
+  const km = (px) => (67 / 390 / 350 / px) * bola.malam.far * 6371;
+  assert.ok(2.07 / km(V.ZOOM.max) < 3 && 7.6 / km(V.ZOOM.foto) < 3, `${2.07 / km(V.ZOOM.max)}, ${7.6 / km(V.ZOOM.foto)}`);
+});
+test('teleskop: penggeser dan zoom bolak-balik cocok', () => {
+  for (const u of [0, 0.3, 1]) assert.ok(Math.abs(V.toSlide(V.toZoom(u)) - u) < 1e-9);
+  assert.equal(V.toZoom(0), V.ZOOM.min);
+  assert.ok(Math.abs(V.toZoom(1) - V.ZOOM.max) < 1e-9);
 });

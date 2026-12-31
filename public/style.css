@@ -238,7 +238,7 @@ button:focus-visible {
 #petunjuk {
   position: fixed;
   left: 50%;
-  bottom: calc(236px + var(--aman-bawah));
+  bottom: calc(292px + var(--aman-bawah));
   width: max-content;
   max-width: min(300px, calc(100vw - 48px));
   padding: 10px 16px;
@@ -328,10 +328,15 @@ nav button {
   background: rgba(0, 0, 0, 0.5);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
 }
-#fokus {
+#fokus,
+#teleskop {
   width: 66px;
   height: 66px;
   font-size: 14px;
+}
+#teleskop {
+  width: 74px;
+  height: 74px;
 }
 nav button:active,
 #fokus[aria-pressed='true'] {
@@ -377,6 +382,116 @@ nav button:active,
   display: block;
   font-size: 12.5px;
   font-weight: 500;
+  color: var(--redup);
+}
+
+/* teleskop: layarnya hitam, cuma lingkaran lensanya yang kelihatan. Ukuran dan tempatnya diatur app.js */
+#lensa {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at var(--cx) var(--cy),
+      transparent calc(var(--r) * 0.86),
+      rgba(0, 0, 0, 0.42) var(--r),
+      transparent var(--r)
+    ),
+    radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--r) - 1px), #000 calc(var(--r) + 1px));
+}
+#teropong {
+  position: fixed;
+  left: 24px;
+  right: 24px;
+  bottom: calc(22px + var(--aman-bawah));
+  max-width: 420px;
+  margin: 0 auto;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+[data-teleskop] #lensa {
+  display: block;
+}
+[data-teleskop='buka'] #teropong {
+  visibility: visible;
+  opacity: 1;
+}
+[data-teleskop] .main,
+[data-teleskop] .label,
+[data-teleskop] #tugas {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none;
+}
+[data-teleskop] #petunjuk {
+  bottom: auto;
+  top: calc(28px + var(--aman-atas));
+}
+#teropong .baris {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#kali {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#tutup {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.16);
+  font-weight: 600;
+}
+#tutup:active {
+  background: var(--tulang);
+  color: #000;
+}
+#zum {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin: 4px 0 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  cursor: pointer;
+}
+#zum::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.28);
+}
+#zum::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.28);
+}
+#zum::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 34px;
+  height: 34px;
+  margin-top: -14px;
+  border-radius: 50%;
+  background: var(--tulang);
+}
+#zum::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tulang);
+}
+#zum:focus-visible {
+  outline: 3px solid var(--bumi);
+  border-radius: 12px;
+}
+#lensa-info {
+  min-height: 20px;
+  font-size: 14px;
   color: var(--redup);
 }
 
@@ -574,6 +689,17 @@ h2 {
   nav {
     grid-auto-flow: column;
     align-items: end;
+  }
+  #teropong {
+    left: auto;
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    width: 230px;
+  }
+  [data-teleskop] #petunjuk {
+    left: auto;
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    max-width: 230px;
+    transform: none;
   }
   .langit {
     left: calc(28px + env(safe-area-inset-left, 0px));

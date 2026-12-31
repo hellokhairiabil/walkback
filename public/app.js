@@ -1,6 +1,7 @@
 // Kendali, kamera, dan layar Walkback. Aturannya di rules.js, gambarnya di scene.js.
 import * as R from './rules.js';
 import * as G from './scene.js';
+import * as V from './teleskop.js';
 
 const { CFG: C, clamp, smooth, short } = R,
   D = Math.PI / 180,
@@ -44,6 +45,7 @@ function size() {
   NORMAL = W < H ? 60 : (2 * Math.atan(Math.tan(42.5 * D) / (W / H))) / D;
   restPitch = G.EARTH_EL - NORMAL * 0.335;
   wide = G.EARTH_EL - Math.atan(0.84 * Math.tan((NORMAL / 2) * D)) / D; // Bumi di dekat tepi atas, jadi tanahnya kelihatan luas
+  lensBox();
   G.resize(W, H, Math.min(devicePixelRatio || 1, sharp));
 }
 
@@ -69,6 +71,7 @@ function drawStick() {
 canvas.addEventListener('pointerdown', (e) => {
   if (phase !== 'main') return;
   canvas.setPointerCapture(e.pointerId);
+  if (scope.on) return void fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const low = e.pointerType !== 'mouse' && e.clientY > H * 0.5;
   if (low && stick.id === null) {
     Object.assign(stick, {
@@ -83,6 +86,7 @@ canvas.addEventListener('pointerdown', (e) => {
   } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY });
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (scope.on) return dragLens(e);
   if (e.pointerId === stick.id) {
     const dx = e.clientX - stick.x,
       dy = e.clientY - stick.y,
@@ -100,6 +104,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const release = (e) => {
+  fingers.delete(e.pointerId);
   if (e.pointerId === stick.id) {
     Object.assign(stick, { id: null, dx: 0, dy: 0 });
     $('stik').className = '';
@@ -128,7 +133,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && phase === 'main') {
     e.preventDefault();
     jump = true;
-  } else if (e.code === 'KeyF' && phase === 'main') setFocus(!wantFocus);
+  } else if (e.code === 'KeyT' && phase === 'main' && santai) openLens(!scope.on);
+  else if (scope.on && e.code === 'Escape') openLens(false);
+  else if (e.code === 'KeyF' && phase === 'main' && !scope.on) setFocus(!wantFocus);
   else if (e.code === 'KeyE') hold = true;
   else if (e.code === 'Escape' && phase === 'main') pause();
   keys[e.code] = true;
@@ -142,6 +149,7 @@ addEventListener('blur', () => {
   hold = false;
 });
 function letGo() {
+  fingers.clear();
   Object.assign(stick, { id: null, dx: 0, dy: 0 });
   look.id = null;
   hold = jump = false;
@@ -158,6 +166,7 @@ export function steer(dx, dy) {
   return { go: clamp(Math.hypot(Math.max(f, 0), l * 0.5), 0, 1), turn };
 }
 function controls() {
+  if (scope.on) return { go: 0, turn: 0 };
   const s = steer(stick.dx, stick.dy),
     on = (...c) => c.some((k) => keys[k]);
   if (on('KeyW', 'ArrowUp')) s.go = on('ShiftLeft', 'ShiftRight') ? 1 : 0.5;
@@ -179,6 +188,121 @@ function setFocus(on) {
   $('fokus').setAttribute('aria-pressed', on);
   $('fokus').firstElementChild.textContent = on ? 'Balik' : 'Fokus';
 }
+
+// ---------- teleskop ----------
+// k: 0 mata biasa, 1 lensanya kebuka penuh. x y: titik yang dibidik. want: posisi penggeser. free: udah pernah digeser sendiri
+const scope = { on: false, k: 0, x: 0, y: 0, zoom: V.ZOOM.min, want: 0, free: false },
+  fingers = new Map(),
+  box = { r: 180, cx: 195, cy: 320 };
+function lensBox() {
+  const low = H <= 480, // HP miring: tombolnya di kanan, bukan di bawah
+    room = low ? 0 : 172;
+  box.r = Math.min(W - 12 - (low ? 260 : 0), H - 16 - room) / 2;
+  box.cx = low ? (W - 260) / 2 : W / 2;
+  box.cy = (H - room) / 2 + (low ? 0 : 8);
+}
+const perPx = () => (mm / eyeMm / scope.zoom) * G.GLOBE.far; // satu piksel layar itu berapa jari-jari Bumi
+function openLens(on) {
+  if (on && (S.mode !== 'main' || S.air)) return;
+  scope.on = on;
+  letGo();
+  untip();
+  if (on) {
+    if (wantFocus) setFocus(false);
+    Object.assign(scope, { x: 0, y: 0, zoom: V.ZOOM.min, want: 0, free: false });
+    $('zum').value = 0;
+    lensInfo(G.sharpness > 1 ? '' : 'Ngambil foto yang lebih tajam...');
+    G.loadEarth().then(
+      () => lensInfo(''),
+      () => lensInfo('Foto detailnya gagal dimuat. Tutup, terus buka lagi.'),
+    );
+  }
+}
+const lensInfo = (t) => set('lensa-info', t);
+function dragLens(e) {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  const all = [...fingers.values()],
+    gap = () => Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y),
+    was = all.length > 1 ? gap() : 0,
+    k = perPx() / all.length;
+  scope.x -= (e.clientX - f.x) * k;
+  scope.y += (e.clientY - f.y) * k;
+  Object.assign(f, { x: e.clientX, y: e.clientY });
+  if (was > 20) zoomTo(V.toSlide(scope.zoom * (gap() / was)));
+  scope.free = true;
+  hold2Earth();
+}
+function hold2Earth() {
+  const l = Math.hypot(scope.x, scope.y),
+    k = Math.min(1, 1.04 / (l || 1)); // jangan sampai Bumi-nya hilang dari lensa
+  scope.x *= k;
+  scope.y *= k;
+}
+function zoomTo(u) {
+  scope.want = clamp(u, 0, 1);
+  $('zum').value = scope.want;
+}
+$('teleskop').addEventListener('click', () => openLens(true));
+$('tutup').addEventListener('click', () => openLens(false));
+$('zum').addEventListener('input', (e) => (scope.want = +e.target.value));
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!scope.on) return;
+    e.preventDefault();
+    zoomTo(scope.want - e.deltaY * 0.0011);
+  },
+  { passive: false },
+);
+function lensTick(dt) {
+  const u = scope.k + (scope.on ? 1 : -1) * (calm ? 1 : dt / 0.55);
+  scope.k = clamp(u, 0, 1);
+  const state = scope.k === 0 ? '' : scope.on && scope.k > 0.4 ? 'buka' : 'gerak';
+  if ((document.body.dataset.teleskop || '') !== state)
+    state ? (document.body.dataset.teleskop = state) : delete document.body.dataset.teleskop;
+  if (!scope.k) return;
+  for (const [c, x, y] of [
+    ['ArrowLeft', -1, 0],
+    ['ArrowRight', 1, 0],
+    ['ArrowUp', 0, 1],
+    ['ArrowDown', 0, -1],
+  ])
+    if (keys[c] && scope.on) {
+      scope.x += x * perPx() * 260 * dt;
+      scope.y += y * perPx() * 260 * dt;
+      scope.free = true;
+      hold2Earth();
+    }
+  if (!scope.free) {
+    // belum digeser sendiri: makin dekat, makin ngarah ke Jawa
+    const j = V.spot(G.GLOBE, ...V.JAWA),
+      m = smooth(6, 24, scope.zoom);
+    scope.x = j.x * m;
+    scope.y = j.y * m;
+  }
+  const most = V.sharpest(V.under(G.GLOBE, scope.x, scope.y), G.sharpness),
+    to = Math.min(V.toZoom(scope.want), most);
+  scope.zoom *= (to / scope.zoom) ** (1 - Math.exp(-dt * 9));
+  set('kali', `${Math.round(scope.zoom)} kali`);
+  // layarnya nutup dulu sampai hitam, baru lensanya kebuka
+  const r = scope.k < 0.4 ? (Math.hypot(W, H) / 2) * (1 - scope.k / 0.4) ** 2 : box.r * (1 - (1 - (scope.k - 0.4) / 0.6) ** 3),
+    st = $('lensa').style;
+  st.setProperty('--r', `${r.toFixed(1)}px`);
+  st.setProperty('--cx', `${scope.k < 0.4 ? W / 2 : box.cx}px`);
+  st.setProperty('--cy', `${scope.k < 0.4 ? H / 2 : box.cy}px`);
+}
+const lensView = () =>
+  scope.k < 0.4
+    ? null
+    : {
+        x: scope.x,
+        y: scope.y,
+        fov: (2 * Math.atan((H * mm) / 2 / eyeMm / scope.zoom)) / D,
+        cx: box.cx,
+        cy: box.cy,
+        near: smooth(8, 16, scope.zoom),
+      };
 
 // ---------- kamera ----------
 const homeYaw = () => G.EARTH_AZ + 2.95; // Bumi sedikit di kiri tengah
@@ -445,7 +569,8 @@ function hud(now) {
       'lari',
       (touchy ? 'Dorong mentok buat lari.' : 'Tambah Shift buat lari.') + (santai ? '' : ' Lebih irit, asal nggak jatuh.'),
     );
-  if (santai && !tipUntil) {
+  if (santai && !tipUntil && scope.k === 1) tip('teleskop', 'Geser buat ngarahin. Tarik penggeser di bawah buat deketin.', 5);
+  else if (santai && !tipUntil && !scope.k) {
     if (G.inShade()) tip('bayangan', 'Kamu di bayangan modul. Nengok ke atas, tunggu sebentar.', 6);
     else if (S.t > 14)
       tip(
@@ -543,6 +668,7 @@ function newMap(n) {
   acc = gait = dip = dipV = still = focus = 0;
   wantFocus = gazing = false;
   aim = back = null;
+  Object.assign(scope, { on: false, k: 0 });
   letGo();
   untip();
   document.body.dataset.tanda = 'jalan';
@@ -588,6 +714,7 @@ function title() {
   setPhase('judul');
 }
 function pause() {
+  Object.assign(scope, { on: false, k: 0 });
   letGo();
   setPhase('jeda');
 }
@@ -698,10 +825,11 @@ function tick(dt, now, paint = true) {
   else if (phase === 'hasil') $('helm').style.setProperty('--gelap', 1 - smooth(0, 1.1, clock));
   camera(dt, now);
   G.place(view, man, dt, now);
+  lensTick(dt);
   if (phase === 'main') hud(now);
   if (phase === 'judul')
     for (const li of $('suar').children) li.firstElementChild.style.opacity = 0.3 + 0.7 * G.blink(+li.dataset.k, now);
-  if (paint) G.draw(focus);
+  if (paint) G.draw(focus, lensView());
 }
 
 newMap(+new URLSearchParams(location.search).get('peta') || fresh());
@@ -734,6 +862,8 @@ if (window.__uji)
     G,
     tick,
     S: () => S,
+    lens: (o) => (o && Object.assign(scope, o), { ...scope, ...box, perPx: perPx(), sharpness: G.sharpness }),
+    openLens,
     info: () => ({ phase, yaw, pitch, focus, fov: view.fov, normal: NORMAL, mm, eyeMm, sharp, view: { ...view } }),
     load: (n) => (newMap(n), brief(), setPhase('judul')),
     mode: setMode,

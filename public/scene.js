@@ -1,6 +1,7 @@
 // Semua gambar 3D Walkback. Aturan mainnya di rules.js, kendali dan layarnya di app.js.
 import * as T from './three.js';
 import { TIMES } from './langit.js';
+import { DEKAT, FOTO, globe, spot } from './teleskop.js';
 import { AREA, LANDER, POLE, clamp, fbm, ground, hash, noise, plain, smooth } from './rules.js';
 
 const SUN = new T.Vector3(),
@@ -8,7 +9,8 @@ const SUN = new T.Vector3(),
   LIGHT = new T.Vector3(); // yang nerangin tanah: siang Matahari, malam Bumi
 export let EARTH_DEG = 0,
   EARTH_AZ = 0,
-  EARTH_EL = 0;
+  EARTH_EL = 0,
+  GLOBE = null; // sumbu Bumi buat hitungan teleskop
 let night = false,
   lightAz = 0;
 export const MOON_DEG = 0.518;
@@ -760,30 +762,68 @@ const far = 1000,
     return t;
   };
 
+// Bumi: foto asli NASA EPIC 15 Juni 2026, ditempel ke bola dari arah kameranya. Dari dekat diganti foto VIIRS di hari yang sama.
+// Sisi yang nggak kefoto dicerminin dari sebelahnya.
 const earthU = {
-  uDay: { value: texture('./bumi.jpg', true) },
-  uCloud: { value: texture('./awan.jpg') },
+  uFoto: { value: texture('./bumi-kecil.webp', true) },
+  uDekat: { value: null },
+  uKam: { value: new T.Matrix3() },
   uSun: { value: SUN },
+  uSunFoto: { value: new T.Vector3() },
   uView: { value: new T.Vector3() },
+  uNear: { value: 0 },
+  uTepi: { value: 0 },
   uFlat: { value: 0 },
 };
+{
+  // sumbu bola: x ke bujur 0, y ke kutub utara, z ke bujur 90 barat
+  const at = (lat, lon) =>
+      new T.Vector3(Math.cos(lat * D) * Math.cos(lon * D), Math.sin(lat * D), -Math.cos(lat * D) * Math.sin(lon * D)),
+    c = at(FOTO.lat, FOTO.lon),
+    r = at(0, FOTO.lon + 90),
+    u = new T.Vector3().crossVectors(c, r);
+  earthU.uKam.value.set(r.x, r.y, r.z, u.x, u.y, u.z, c.x, c.y, c.z);
+  const t = TIMES.malam, // fotonya diambil di detik ini, jadi Mataharinya juga dari situ
+    lon0 = new T.Vector3(...t.lon0),
+    axis = new T.Vector3(...t.axis),
+    s = new T.Vector3(...t.sun);
+  earthU.uSunFoto.value.set(s.dot(lon0), s.dot(axis), s.dot(new T.Vector3().crossVectors(lon0, axis))).normalize();
+}
 const earth = (() => {
   const v =
-    'varying vec3 vN; varying vec2 vUv; void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    'varying vec3 vN, vQ; void main(){ vQ = position; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const ball = new T.Mesh(
-    new T.SphereGeometry(1, 96, 64),
+    new T.SphereGeometry(1, 128, 96),
     new T.ShaderMaterial({
       uniforms: earthU,
       vertexShader: v,
       fragmentShader: `
-    uniform sampler2D uDay, uCloud; uniform vec3 uSun, uView; uniform float uFlat; varying vec3 vN; varying vec2 vUv;
+    uniform sampler2D uFoto, uDekat; uniform mat3 uKam; uniform vec3 uSun, uSunFoto, uView; uniform float uNear, uFlat, uTepi; varying vec3 vN, vQ;
+    // pembesaran halus (Catmull-Rom), biar pas di-zoom nggak kotak-kotak
+    vec3 halus(sampler2D t, vec2 uv) {
+      vec2 s = vec2(textureSize(t, 0)), p = uv * s, q = floor(p - 0.5) + 0.5, f = p - q, f2 = f * f, f3 = f2 * f;
+      vec2 a = f2 - 0.5 * (f3 + f), b = 1.5 * f3 - 2.5 * f2 + 1.0, d = 0.5 * (f3 - f2), c = 1.0 - a - b - d, g = b + c;
+      vec2 u0 = (q - 1.0) / s, u1 = (q + c / g) / s, u2 = (q + 2.0) / s;
+      vec3 k = texture2D(t, vec2(u1.x, u0.y)).rgb * g.x * a.y + texture2D(t, vec2(u0.x, u1.y)).rgb * a.x * g.y + texture2D(t, u1).rgb * g.x * g.y
+        + texture2D(t, vec2(u2.x, u1.y)).rgb * d.x * g.y + texture2D(t, vec2(u1.x, u2.y)).rgb * g.x * d.y;
+      return max(k / (g.x * a.y + a.x * g.y + g.x * g.y + d.x * g.y + g.x * d.y), 0.0);
+    }
     void main() {
-      vec3 n = normalize(vN), base = texture2D(uDay, vUv).rgb; float s = dot(n, uSun), m = max(dot(n, uView), 0.0), c = texture2D(uCloud, vUv).r;
-      float sea = texture2D(uCloud, vUv).g, day = smoothstep(-0.05, 1.0, s);
-      base = mix(base * vec3(1.15, 1.06, 0.92), mix(vec3(0.008, 0.026, 0.075), base * vec3(0.7, 1.2, 1.2), 0.22), sea);
-      vec3 col = mix(base, vec3(0.8, 0.82, 0.86), smoothstep(0.12, 1.0, c) * 0.9);
-      col = mix(col, vec3(0.2, 0.31, 0.5), 0.1 + 0.42 * pow(1.0 - m, 2.2)) * day * 1.35; // selubung udara, makin tebal ke pinggir
-      col += vec3(1.0, 0.93, 0.8) * pow(max(dot(n, normalize(uSun + uView)), 0.0), 38.0) * sea * (1.0 - c) * 0.1;
+      vec3 n = normalize(vN), q = normalize(vQ);
+      vec3 P = uKam * (q * vec3(1.0, 0.99331, 1.0) / sqrt(1.0 - 0.00669 * q.y * q.y)); // Bumi agak gepeng
+      // makin ke pinggir fotonya makin gepeng. Lewat dari uTepi, dicerminin balik ke tengah
+      float t = asin(clamp(P.z / length(P), -1.0, 1.0));
+      t = uTepi + abs(t - uTepi);
+      vec2 p = normalize(P.xy + 1e-6) * cos(t) * length(P) / (1.0 - sin(t) / 235.0);
+      vec3 col = halus(uFoto, 0.5 + p * ${FOTO.half.toFixed(5)});
+      vec2 g = vec2(degrees(atan(-q.z, q.x)), degrees(asin(clamp(q.y, -1.0, 1.0))));
+      vec2 lo = g - vec2(${DEKAT.lon[0].toFixed(1)}, ${DEKAT.lat[0].toFixed(1)}), hi = vec2(${DEKAT.lon[1].toFixed(1)}, ${DEKAT.lat[1].toFixed(1)}) - g;
+      float dekat = uNear * smoothstep(0.0, ${DEKAT.fade.toFixed(1)}, min(min(lo.x, lo.y), min(hi.x, hi.y)));
+      if (dekat > 0.0) col = mix(col, halus(uDekat, lo / (lo + hi)), dekat);
+      // cahaya: bagi dulu sama Matahari pas difoto, terus kaliin sama Matahari yang sekarang
+      float lit = smoothstep(-0.06, 0.12, dot(n, uSun)) * clamp((max(dot(n, uSun), 0.0) + 0.05) / (max(dot(q, uSunFoto), 0.0) + 0.05), 0.0, 1.5);
+      float l = dot(col, vec3(0.25, 0.6, 0.15));
+      col = max(mix(vec3(l), col, 1.3), 0.0) * lit * 1.9;
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -793,8 +833,9 @@ const earth = (() => {
   );
   ball.matrixAutoUpdate = false;
   sky.add(ball);
+  // selubung udara: garis biru setebal 30 km, cuma kelihatan lewat teleskop
   const halo = new T.Mesh(
-    new T.SphereGeometry(1, 64, 48),
+    new T.SphereGeometry(1, 128, 96),
     new T.ShaderMaterial({
       side: T.BackSide,
       transparent: true,
@@ -803,7 +844,8 @@ const earth = (() => {
       uniforms: earthU,
       vertexShader: v,
       fragmentShader: `
-    uniform vec3 uSun, uView; varying vec3 vN; void main() { vec3 n = normalize(vN); float e = clamp(-dot(n, uView) / 0.2, 0.0, 1.0); gl_FragColor = vec4(vec3(0.2, 0.48, 1.0) * e * smoothstep(-0.2, 0.6, dot(n, uSun)) * 0.34, 1.0);
+    uniform vec3 uSun, uView; varying vec3 vN; void main() { vec3 n = normalize(vN); float m = dot(n, uView), km = (1.012 * sqrt(max(1.0 - m * m, 0.0)) - 1.0) * 6371.0;
+      gl_FragColor = vec4((1.0 - exp(-vec3(1.6, 3.2, 7.0) * exp(-km / 8.4))) * vec3(0.55, 0.72, 0.95) * smoothstep(-0.2, 0.5, dot(n, uSun)) * 0.55, 1.0);
       #include <colorspace_fragment>
     }`,
     }),
@@ -1020,6 +1062,7 @@ export function setTime(name) {
   LIGHT.copy(night ? EARTH : SUN);
   EARTH_DEG = t.deg;
   [EARTH_AZ, EARTH_EL] = azel(EARTH);
+  GLOBE = globe(t);
   [lightAz] = azel(LIGHT);
 
   // Bumi, silaunya, dan Bulan pembanding
@@ -1028,9 +1071,10 @@ export function setTime(name) {
     at = EARTH.clone().multiplyScalar(far),
     size = rad(EARTH_DEG);
   earthU.uView.value.copy(EARTH).negate();
+  earthU.uTepi.value = (night ? 6 : 17) * D; // malam: Bulan hampir searah sama kamera NASA, jadi hampir semuanya kefoto
   earth.ball.matrix.makeBasis(lon0, axis, new T.Vector3().crossVectors(lon0, axis)).scale(vs.setScalar(size)).setPosition(at);
   earth.halo.position.copy(at);
-  earth.halo.scale.setScalar(size * 1.02);
+  earth.halo.scale.setScalar(size * 1.012);
   earth.glow.position.copy(at).multiplyScalar(0.98);
   earth.glow.lookAt(0, 0, 0);
   earth.glow.visible = night;
@@ -1197,8 +1241,84 @@ export function place(v, b, dt, now) {
   const toSun = Math.cos((v.yaw - lightAz) * D);
   shared.uGain.value += (1 + 2.2 * smooth(-0.35, 0.8, toSun) - shared.uGain.value) * (1 - Math.exp(-dt * 2.2));
 }
-export function draw(focus = 0) {
+// ---------- teleskop: cuma langit yang digambar, dari lensa yang ngarah ke Bumi, utara selalu di atas ----------
+const lens = new T.PerspectiveCamera(10, 1, 10, 3000);
+export let sharpness = 0; // 0 foto kecil, 1 foto utuh, 2 sama foto dekat Indonesia
+let fetching = null;
+const photo = (u) =>
+  new Promise((ok, no) =>
+    new T.TextureLoader().load(
+      u,
+      (t) => {
+        t.colorSpace = T.SRGBColorSpace;
+        t.anisotropy = 4;
+        ok(t);
+      },
+      undefined,
+      no,
+    ),
+  );
+export function loadEarth() {
+  fetching ??= (async () => {
+    try {
+      if (sharpness < 1) {
+        earthU.uFoto.value = await photo('./bumi.webp');
+        sharpness = 1;
+      }
+      if (sharpness < 2) {
+        earthU.uDekat.value = await photo('./indonesia.webp');
+        sharpness = 2;
+      }
+    } finally {
+      fetching = null;
+    }
+  })();
+  return fetching;
+}
+function aimLens({ x, y, fov, cx, cy }) {
+  const { c, n, e } = GLOBE,
+    size = rad(EARTH_DEG);
+  lens.fov = fov;
+  lens.aspect = W / H;
+  lens.up.set(...n);
+  lens.lookAt(
+    vo
+      .set(...c)
+      .multiplyScalar(-far)
+      .addScaledVector(vs.set(...e), x * size)
+      .addScaledVector(vs.set(...n), y * size),
+  );
+  lens.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H); // titik yang dibidik jatuh di tengah lingkaran
+  lens.updateMatrixWorld();
+}
+// posisi lintang bujur di layar, pas lagi di teleskop
+export const lensPoint = (lat, lon) => {
+  const q = spot(GLOBE, lat, lon),
+    size = rad(EARTH_DEG);
+  p3.set(...GLOBE.c)
+    .multiplyScalar(-far)
+    .addScaledVector(vs.set(...GLOBE.e), q.x * size)
+    .addScaledVector(vs.set(...GLOBE.n), q.y * size)
+    .project(lens);
+  return [((p3.x + 1) / 2) * W, ((1 - p3.y) / 2) * H, q.seen];
+};
+// o: null = mata biasa. {x, y, fov, cx, cy, near} = lewat teleskop
+export function draw(focus = 0, o = null) {
   gl.info.reset();
+  if (o) {
+    aimLens(o);
+    const { uLimit } = starU,
+      was = [uLimit.value, stars.visible, milky.visible, earth.glow.visible, daySky.visible, ghostMoon.visible];
+    uLimit.value = 7.5;
+    earthU.uNear.value = sharpness > 1 ? o.near : 0;
+    stars.visible = true;
+    milky.visible = earth.glow.visible = daySky.visible = ghostMoon.visible = false;
+    gl.clear();
+    gl.render(sky, lens);
+    [uLimit.value, stars.visible, milky.visible, earth.glow.visible, daySky.visible, ghostMoon.visible] = was;
+    earthU.uNear.value = 0;
+    return;
+  }
   ghostMoon.mat.opacity = smooth(0.55, 1, focus) * 0.92;
   ghostMoon.visible = focus > 0.5;
   if (dirty) {
