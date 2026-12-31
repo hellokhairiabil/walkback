@@ -74,6 +74,8 @@ button:focus-visible {
   pointer-events: auto;
 }
 
+[data-tempat='stasiun'] .di-bulan,
+[data-tempat='bulan'] .di-stasiun,
 [data-mode='santai'] .mode-oksigen,
 [data-mode='oksigen'] .mode-santai,
 [data-mode='santai'] #oksigen {
@@ -582,6 +584,9 @@ h2 {
   padding: 4px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.09);
+}
+.pilih.tiga {
+  grid-template-columns: 1fr 1fr 1fr;
 }
 .pilih button {
   height: 48px;

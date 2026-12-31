@@ -15,6 +15,8 @@ const NAMES = ['dekat', 'tengah', 'jauh'];
 let phase = 'muat',
   santai = true, // jalan-jalan doang. false: tantangan oksigen
   pick = 'malam', // malam: Matahari di Bulan udah tenggelam. siang: Mataharinya ada
+  where = 'bulan', // atau 'stasiun', 408 km di atas Bumi
+  St = null, // stasiun.js, baru diambil pas dipilih
   S = null,
   seed = 0,
   clock = 0, // detik sejak fase ini mulai
@@ -46,7 +48,9 @@ function size() {
   restPitch = G.EARTH_EL - NORMAL * 0.335;
   wide = G.EARTH_EL - Math.atan(0.84 * Math.tan((NORMAL / 2) * D)) / D; // Bumi di dekat tepi atas, jadi tanahnya kelihatan luas
   lensBox();
-  G.resize(W, H, Math.min(devicePixelRatio || 1, sharp));
+  const dpr = Math.min(devicePixelRatio || 1, sharp);
+  G.resize(W, H, dpr);
+  St?.resize(W, H, dpr);
 }
 
 // ---------- kendali ----------
@@ -71,7 +75,7 @@ function drawStick() {
 canvas.addEventListener('pointerdown', (e) => {
   if (phase !== 'main') return;
   canvas.setPointerCapture(e.pointerId);
-  if (scope.on) return void fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (scope.on || where === 'stasiun') return void fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const low = e.pointerType !== 'mouse' && e.clientY > H * 0.5;
   if (low && stick.id === null) {
     Object.assign(stick, {
@@ -87,6 +91,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (scope.on) return dragLens(e);
+  if (where === 'stasiun') return drift(e);
   if (e.pointerId === stick.id) {
     const dx = e.clientX - stick.x,
       dy = e.clientY - stick.y,
@@ -130,6 +135,11 @@ press(
 $('fokus').addEventListener('click', () => setFocus(!wantFocus));
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (where === 'stasiun') {
+    if (e.code === 'Escape' && phase === 'main') pause();
+    keys[e.code] = true;
+    return;
+  }
   if (e.code === 'Space' && phase === 'main') {
     e.preventDefault();
     jump = true;
@@ -190,6 +200,14 @@ function setFocus(on) {
 }
 
 // ---------- teleskop ----------
+// dua jari: seberapa jauh jadinya dibanding tadi. Satu jari: 1
+function pinch(e, f) {
+  const all = [...fingers.values()],
+    gap = () => Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y),
+    was = all.length > 1 ? gap() : 0;
+  Object.assign(f, { x: e.clientX, y: e.clientY });
+  return was > 20 ? gap() / was : 1;
+}
 // k: 0 mata biasa, 1 lensanya kebuka penuh. x y: titik yang dibidik. want: posisi penggeser. free: udah pernah digeser sendiri
 const scope = { on: false, k: 0, x: 0, y: 0, zoom: V.ZOOM.min, want: 0, free: false },
   fingers = new Map(),
@@ -222,14 +240,11 @@ const lensInfo = (t) => set('lensa-info', t);
 function dragLens(e) {
   const f = fingers.get(e.pointerId);
   if (!f) return;
-  const all = [...fingers.values()],
-    gap = () => Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y),
-    was = all.length > 1 ? gap() : 0,
-    k = perPx() / all.length;
+  const k = perPx() / fingers.size;
   scope.x -= (e.clientX - f.x) * k;
   scope.y += (e.clientY - f.y) * k;
-  Object.assign(f, { x: e.clientX, y: e.clientY });
-  if (was > 20) zoomTo(V.toSlide(scope.zoom * (gap() / was)));
+  const by = pinch(e, f);
+  if (by !== 1) zoomTo(V.toSlide(scope.zoom * by));
   scope.free = true;
   hold2Earth();
 }
@@ -249,6 +264,7 @@ $('zum').addEventListener('input', (e) => (scope.want = +e.target.value));
 canvas.addEventListener(
   'wheel',
   (e) => {
+    if (phase === 'main' && where === 'stasiun') St.zoom(Math.exp(-e.deltaY * 0.0012));
     if (!scope.on) return;
     e.preventDefault();
     zoomTo(scope.want - e.deltaY * 0.0011);
@@ -303,6 +319,77 @@ const lensView = () =>
         cy: box.cy,
         near: smooth(8, 16, scope.zoom),
       };
+
+// ---------- stasiun ----------
+const JAM = {
+  siang: 'Jam setengah sepuluh pagi di Jawa.',
+  senja: 'Matahari pas tenggelam di Jawa.',
+  malam: 'Jam sembilan malam di Jawa.',
+};
+let hour = 'siang',
+  spot = 'cupola';
+const check = (attr, value) => {
+  for (const b of document.querySelectorAll(`[data-${attr}]`)) b.setAttribute('aria-checked', b.dataset[attr] === value);
+};
+function setHour(h) {
+  hour = h;
+  check('jam', h);
+  if (St?.ready()) St.set({ hour });
+  if (where === 'stasiun') set('tanggal', JAM[h]);
+}
+function setSpot(s) {
+  spot = s;
+  $('pindah').firstElementChild.textContent = s === 'cupola' ? 'Keluar' : 'Masuk';
+  St.set({ spot });
+}
+async function setPlace(p) {
+  where = p;
+  check('tujuan', p);
+  document.body.dataset.tempat = p;
+  $('santai').disabled = p === 'stasiun' && !St?.ready();
+  if (p === 'bulan') {
+    G.wake();
+    return setTime(pick);
+  }
+  if (St?.ready()) return void (St.wake(), setHour(hour));
+  set('tanggal', 'Nyiapin Bumi, sekitar 9 MB...');
+  try {
+    St ??= await import('./stasiun.js');
+    await St.load();
+    size();
+    St.set({ hour, spot });
+    if (where !== 'stasiun') return;
+    St.wake();
+    setHour(hour);
+    $('santai').disabled = false;
+  } catch {
+    if (where === 'stasiun') set('tanggal', 'Gagal dimuat. Cek internetnya, terus pencet Di stasiun lagi.');
+  }
+}
+function drift(e) {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  St.look((e.clientX - f.x) / fingers.size, (e.clientY - f.y) / fingers.size);
+  St.zoom(pinch(e, f));
+}
+function orbitTick(dt, paint) {
+  if (phase === 'main') {
+    for (const [c, x, y] of [
+      ['ArrowLeft', 1, 0],
+      ['ArrowRight', -1, 0],
+      ['ArrowUp', 0, 1],
+      ['ArrowDown', 0, -1],
+    ])
+      if (keys[c]) St.look(x * 420 * dt, y * 420 * dt);
+    if (tipUntil && performance.now() > tipUntil) untip();
+  }
+  St.tick(phase === 'jeda' ? 0 : dt);
+  $('helm').style.setProperty('--gelap', 1 - St.now.fade);
+  if (paint) St.draw();
+}
+$('pindah').addEventListener('click', () => setSpot(spot === 'cupola' ? 'luar' : 'cupola'));
+for (const b of document.querySelectorAll('[data-tujuan]')) b.addEventListener('click', () => setPlace(b.dataset.tujuan));
+for (const b of document.querySelectorAll('[data-jam]')) b.addEventListener('click', () => setHour(b.dataset.jam));
 
 // ---------- kamera ----------
 const homeYaw = () => G.EARTH_AZ + 2.95; // Bumi sedikit di kiri tengah
@@ -699,7 +786,7 @@ const ABOUT = {
 function setTime(name) {
   G.setTime(name);
   set('tanggal', ABOUT[name]);
-  for (const b of document.querySelectorAll('[data-waktu]')) b.setAttribute('aria-checked', b.dataset.waktu === name);
+  check('waktu', name);
   size();
 }
 function setMode(on) {
@@ -708,9 +795,12 @@ function setMode(on) {
   setTime(on ? pick : 'siang'); // tantangannya selalu siang, biar batunya kelihatan
 }
 function title() {
-  newMap(fresh());
-  brief();
-  setMode(true);
+  $('helm').style.setProperty('--gelap', 0);
+  if (where === 'bulan') {
+    newMap(fresh());
+    brief();
+    setMode(true);
+  }
   setPhase('judul');
 }
 function pause() {
@@ -719,7 +809,9 @@ function pause() {
   setPhase('jeda');
 }
 function start() {
-  setPhase('turun');
+  if (where === 'bulan') return setPhase('turun');
+  setPhase('main');
+  tip('nengok', touchy ? 'Geser buat nengok. Cubit buat deketin.' : 'Geser mouse buat nengok. Gulir buat deketin.', 5);
 }
 function begin() {
   setPhase('main');
@@ -799,6 +891,7 @@ const fresh = () => Math.floor(Math.random() * 1e9) + 1;
 // ---------- satu gambar ----------
 function tick(dt, now, paint = true) {
   clock += dt;
+  if (where === 'stasiun' && St?.ready()) return orbitTick(dt, paint);
   if (phase === 'turun' && clock > (calm ? 0.05 : 1.2)) begin();
   if (phase === 'main') {
     const c = controls();
@@ -847,7 +940,10 @@ function loop(now) {
   last = now;
   if (++frames > 20) {
     slow = Math.max(0, slow + (gap > 30 ? 1 : -0.5)); // HP pelan: turunin ketajaman, jangan patah-patah
-    if (slow > 24 && sharp > 1) {
+    if (slow > 24 && where === 'stasiun') {
+      St.sharpen(0.8);
+      slow = 0;
+    } else if (slow > 24 && sharp > 1) {
       sharp = Math.max(1, sharp - 0.6);
       slow = 0;
       size();
@@ -864,6 +960,8 @@ if (window.__uji)
     S: () => S,
     lens: (o) => (o && Object.assign(scope, o), { ...scope, ...box, perPx: perPx(), sharpness: G.sharpness }),
     openLens,
+    place: setPlace,
+    St: () => St,
     info: () => ({ phase, yaw, pitch, focus, fov: view.fov, normal: NORMAL, mm, eyeMm, sharp, view: { ...view } }),
     load: (n) => (newMap(n), brief(), setPhase('judul')),
     mode: setMode,
