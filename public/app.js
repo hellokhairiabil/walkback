@@ -363,7 +363,7 @@ async function setPlace(p) {
     setHour(hour);
     $('santai').disabled = false;
   } catch {
-    if (where === 'stasiun') set('tanggal', 'Gagal dimuat. Cek internetnya, terus pencet Di stasiun lagi.');
+    if (where === 'stasiun') set('tanggal', 'Gagal dimuat. Cek internetnya, terus pencet Dekat Bumi lagi.');
   }
 }
 function drift(e) {

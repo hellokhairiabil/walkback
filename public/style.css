@@ -514,6 +514,14 @@ nav button:active,
   max-width: 412px;
   margin: 0 auto;
 }
+/* di belakangnya bisa awan putih, jadi tulisannya dikasih gelap dikit */
+[data-tempat='stasiun'] #judul .langit::before {
+  content: '';
+  position: absolute;
+  inset: -56px -40px -44px -64px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.36) 55%, transparent);
+}
 .kartu {
   position: absolute;
   left: 12px;
