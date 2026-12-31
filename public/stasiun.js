@@ -103,7 +103,8 @@ export function load() {
 export const ready = () => !!spots;
 
 // ---------- keadaan ----------
-export const now = { hour: 'siang', spot: 'cupola', t: 30, yaw: 0, pitch: 0, fov: 60, dark: 0, sunUp: 0 };
+export const now = { hour: 'siang', spot: 'cupola', t: 30, yaw: 0, pitch: 0, fov: 60, dark: 0, sunUp: 0, fade: 0, flash: 0 };
+let from = 30; // lewatan yang sekarang mulai di detik berapa
 const base = new T.Quaternion(),
   turn = new T.Quaternion(),
   eul = new T.Euler(0, 0, 0, 'YXZ'),
@@ -126,11 +127,11 @@ export function set(o) {
     models.cupola.visible = now.spot === 'cupola';
     lastSun.set(0, 0, 0);
   }
-  if (o.hour) now.t = o.hour === 'senja' ? 0 : 30;
+  if (o.hour) now.t = from = o.hour === 'senja' ? 0 : 30;
   if (o.hour) for (const f of flashes) f.until = 0;
 }
 export function look(dx, dy) {
-  const k = now.fov / H;
+  const k = (2 * Math.tan((now.fov * D) / 2)) / H / D; // yang di tengah layar nempel di jari
   now.yaw = now.spot === 'cupola' ? clamp(now.yaw - dx * k, -75, 75) : now.yaw - dx * k;
   now.pitch = clamp(now.pitch + dy * k, now.spot === 'cupola' ? -60 : -85, now.spot === 'cupola' ? 70 : 85);
 }
@@ -206,8 +207,8 @@ export function tick(dt) {
   if (!spots) return;
   clock += dt;
   now.t += dt;
-  now.fade = smooth(0, 1.2, now.t - (now.hour === 'senja' ? 0 : 30)) * smooth(PASS, PASS - 1.5, now.t);
-  if (now.t > PASS) now.t = 0; // satu putaran penuh itu 92 menit. Di sini langsung balik ke Indonesia lagi
+  if (now.t > PASS) now.t = from = 0; // satu putaran penuh itu 92 menit. Di sini langsung balik ke Indonesia lagi
+  now.fade = smooth(0, 1.2, now.t - from) * smooth(PASS, PASS - 1.5, now.t);
   const s = spots[now.spot],
     n = HOURS[now.hour] + now.t / 86400;
   station(now.t, frame);
@@ -253,7 +254,12 @@ export function tick(dt) {
     strike(clock);
     nextFlash = clock + 0.35 + Math.random() * 2.2;
   }
-  flashes.forEach((f, i) => U.uFlash.value[i].set(f.at.x, f.at.y, f.at.z, shine(f, clock)));
+  now.flash = 0;
+  flashes.forEach((f, i) => {
+    const w = shine(f, clock);
+    now.flash = Math.max(now.flash, w);
+    U.uFlash.value[i].set(f.at.x, f.at.y, f.at.z, w);
+  });
 
   // bintang
   const g = spin(n),
@@ -315,6 +321,7 @@ export function wake() {
 export function draw() {
   if (!spots) return;
   const was = gl.toneMappingExposure;
+  gl.info.reset();
   earth.draw(small);
   gl.clear();
   gl.render(heaven, starCam);
@@ -324,8 +331,18 @@ export function draw() {
   gl.render(inside, cam);
   gl.toneMappingExposure = was;
 }
-// di atas mana sekarang, dan titik lintang bujur jatuh di mana di layar. Buat tes
+// buat tes: matanya di mana, di atas mana sekarang, dan titik lintang bujur jatuh di mana di layar
+export const eye = () => [...cam.position.toArray(), ...cam.quaternion.toArray()];
 export const below = () => latlon(v.setFromMatrixColumn(frame, 1));
+export function aim(lat, lon) {
+  // hadapin matanya ke satu tempat di Bumi, utara stasiun di atas
+  v.copy(place(lat, lon))
+    .multiplyScalar(R)
+    .addScaledVector(new T.Vector3().setFromMatrixColumn(frame, 1), -R - ALT);
+  v.applyQuaternion(q.setFromRotationMatrix(frame).invert());
+  base.setFromRotationMatrix(m4.lookAt(new T.Vector3(), v, new T.Vector3(0, 0, -1)));
+  now.yaw = now.pitch = 0;
+}
 export const onScreen = (lat, lon) => {
   const p = place(lat, lon).multiplyScalar(R).sub(earth.U.uEye.value).normalize().multiplyScalar(100);
   starCam.updateMatrixWorld();
