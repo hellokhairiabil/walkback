@@ -61,7 +61,7 @@ let earth = null,
   loading = null;
 const glb = (url) =>
   new Promise((ok, no) =>
-    new T.GLTFLoader().load(
+    new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder).load(
       url,
       (g) => ok(g.scene),
       undefined,
@@ -156,7 +156,7 @@ function strike(clock) {
   for (const o of near) sum += o.w = 1 / (1 + (o.d / 500) ** 2);
   let r = Math.random() * sum;
   const { s } = near.find((o) => (r -= o.w) <= 0) || near[0];
-  const jitter = () => (Math.random() - 0.5) * 0.35;
+  const jitter = () => (Math.random() - 0.5) * 0.2;
   f.at.copy(place(s[0] + jitter(), s[1] + jitter())).multiplyScalar(R + 6 + Math.random() * 4);
   f.from = clock;
   f.power = 0.7 + Math.random() * 1.1;

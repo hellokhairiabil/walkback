@@ -49,17 +49,41 @@ export const HOURS = {
   senja: days('2026-06-15T10:27:00Z'),
   malam: days('2026-06-15T14:00:00Z'),
 };
-// awan badai, tempat petir: lintang, bujur
+// puncak awan badai yang beneran ada hari itu, semuanya di atas 12,5 km: lintang, bujur. Petirnya cuma dari sini
 export const STORMS = [
-  [1.1, 117.2],
-  [0.6, 118.4],
-  [-0.6, 117.4],
-  [-3.4, 105.6],
-  [-4.4, 103.8],
-  [2.6, 114.1],
-  [5.2, 119.8],
-  [6.4, 121.6],
-  [3.4, 113.2],
+  [-2.27, 103.45],
+  [-2.77, 107.08],
+  [-0.52, 117.21],
+  [-4.28, 103.19],
+  [0.7, 117.22],
+  [-1.95, 105.54],
+  [-1.16, 107.08],
+  [-5.78, 104.31],
+  [4.41, 118.27],
+  [6.55, 120.02],
+  [6.61, 122.15],
+  [4.21, 114.02],
+  [-3.24, 104.26],
+  [1.13, 118.42],
+  [2.38, 112.48],
+  [6.93, 103.28],
+  [0.39, 104.58],
+  [2.98, 116.93],
+  [-6.16, 105.88],
+  [7.91, 122.2],
+  [3.61, 115.48],
+  [4.41, 116.67],
+  [1.18, 111.13],
+  [-1.89, 115.53],
+  [6.08, 124.65],
+  [4.8, 115.53],
+  [1.21, 120.9],
+  [5.76, 116.22],
+  [7.38, 117.28],
+  [-2.52, 108.18],
+  [3.23, 113.32],
+  [0.62, 119.45],
+  [3.32, 119.02],
 ];
 
 // ---------- gumpalan awan: pola yang bisa disambung terus, dibikin sekali di kartu grafis ----------
@@ -145,7 +169,7 @@ const EARTH = /* glsl */ `
     if (w > 0.0) { vec2 u = (g - N.xy) / N.zw; float l = log2(km / 0.6), a = textureLod(uLampu, u, l).r, q = textureLod(uLampu, u, l + 3.2).r; v += w * a * a; s += w * q * q; }
     if (w < 1.0) { vec2 u = (g - F.xy) / F.zw; float l = log2(km / 3.4), a = textureLod(uLampuJ, u, l).r, q = textureLod(uLampuJ, u, l + 2.2).r; v += (1.0 - w) * a * a; s += (1.0 - w) * q * q; }
     float titik = mix(textureLod(uPuff, g * KM / 24.0, log2(max(km, 0.02) / 0.047)).a * 2.0, 1.0, smoothstep(0.1, 0.7, km)); // titik lampu satu-satu, cuma kelihatan dari dekat
-    return (mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.8, 0.55), smoothstep(0.05, 0.7, v)) * v * titik * 2.1 + vec3(1.0, 0.56, 0.26) * s * 0.22) * uLamp;
+    return (mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.8, 0.55), smoothstep(0.05, 0.7, v)) * v * titik * 0.62 + vec3(1.0, 0.56, 0.26) * s * 0.07) * uLamp;
   }
 
   vec3 film(vec3 c) { // sama kayak ACES di Three.js
@@ -178,9 +202,9 @@ const EARTH = /* glsl */ `
       // tanah dan laut
       if (!tembus) {
         vec3 Q = uEye + d * tG, n = normalize(Q); vec2 q = peta(Q); float kt = tG * uPix, w = dekat(q); vec3 e = normalize(vec3(-n.z, 0.0, n.x) * -1.0), u2 = cross(n, e), l = vec3(dot(uSun, e), dot(uSun, u2), dot(uSun, n));
-        vec3 warna = vec3(0.0); float ka = max(kt, kt * 0.35 / max(-dot(d, n), 0.05));
-        if (w > 0.0) warna += w * textureLod(uTanah, (q - N.xy) / N.zw, log2(ka / 1.2)).rgb; if (w < 1.0) warna += (1.0 - w) * textureLod(uTanahJ, (q - F.xy) / F.zw, log2(ka / 3.4)).rgb;
-        float laut = smoothstep(0.004, 0.016, warna.b - max(warna.r, warna.g * 0.8)), teduh = bayangan(q, 0.0, l, kt, 1.1); vec3 sinar = sampai(0.0, l.z) * teduh;
+        vec4 peta4 = vec4(0.0); float ka = max(kt, kt * 0.35 / max(-dot(d, n), 0.05));
+        if (w > 0.0) peta4 += w * textureLod(uTanah, (q - N.xy) / N.zw, log2(ka / 1.2)); if (w < 1.0) peta4 += (1.0 - w) * textureLod(uTanahJ, (q - F.xy) / F.zw, log2(ka / 3.4));
+        vec3 warna = peta4.rgb; float laut = peta4.a, teduh = bayangan(q, 0.0, l, kt, 1.1); vec3 sinar = sampai(0.0, l.z) * teduh;
         vec3 langit = vec3(0.05, 0.10, 0.2) * smoothstep(-0.12, 0.35, l.z);
         col = warna * (sinar * max(l.z, 0.0) + langit * 0.7);
         vec3 v = -d, hv = normalize(uSun + v); float nh = max(dot(n, hv), 0.001), nv = max(dot(n, v), 0.03), tan2 = (1.0 - nh * nh) / (nh * nh), kasar = 0.022 + 0.02 * textureLod(uPuff, q * KM / 210.0, 0.0).b;
