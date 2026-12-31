@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import * as R from './public/rules.js';
 import { TIMES } from './public/langit.js';
 import * as V from './public/teleskop.js';
+import * as O from './public/orbit.js';
+import { Matrix4, Vector3 } from './public/three.js';
 
 const { CFG: C } = R,
   DT = 1 / 60,
@@ -517,4 +519,54 @@ test('teleskop: penggeser dan zoom bolak-balik cocok', () => {
   for (const u of [0, 0.3, 1]) assert.ok(Math.abs(V.toSlide(V.toZoom(u)) - u) < 1e-9);
   assert.equal(V.toZoom(0), V.ZOOM.min);
   assert.ok(Math.abs(V.toZoom(1) - V.ZOOM.max) < 1e-9);
+});
+
+// ---------- stasiun ----------
+const stasiunDi = (t) => {
+  const m = O.station(t, new Matrix4()),
+    [x, y, z] = [0, 1, 2].map((k) => new Vector3().setFromMatrixColumn(m, k));
+  return { x, y, z, lat: O.latlon(y)[0], lon: O.latlon(y)[1] };
+};
+test('stasiun: kanan, atas, belakang tegak lurus dan nggak kebalik', () => {
+  for (const t of [0, 100, O.PASS]) {
+    const { x, y, z } = stasiunDi(t);
+    for (const v of [x, y, z]) assert.ok(Math.abs(v.length() - 1) < 1e-6);
+    assert.ok(new Vector3().crossVectors(x, y).dot(z) > 1 - 1e-6);
+  }
+});
+test('stasiun: terbang ke timur laut, lewat Semarang, sekencang ISS', () => {
+  const near = (lat, lon) =>
+    Math.min(...Array.from({ length: O.PASS }, (_, t) => stasiunDi(t).y.angleTo(O.place(lat, lon)) * O.R));
+  assert.ok(near(-6.97, 110.42) < 20, `Semarang ${near(-6.97, 110.42).toFixed(0)} km`);
+  assert.ok(near(-6.2, 106.85) < 400 && near(-7.25, 112.75) < 300, 'Jakarta dan Surabaya kelihatan di kiri dan kanan');
+  const a = stasiunDi(10),
+    b = stasiunDi(11);
+  assert.ok(b.lat > a.lat && b.lon > a.lon);
+  const orbit = (a.y.angleTo(b.y) * (O.R + O.ALT)) / 1; // km per detik, dibanding Bumi yang muter
+  assert.ok(orbit > 7.2 && orbit < 7.5, `${orbit}`);
+  assert.ok(a.z.dot(b.y.clone().sub(a.y).normalize()) < -0.99, 'hadap depan = arah terbang');
+});
+test('stasiun: semua yang kelihatan sampai cakrawala ada di peta', () => {
+  const far = Math.acos(O.R / (O.R + O.ALT)) / D;
+  for (const t of [0, 90, 180, 270, O.PASS]) {
+    const { lat, lon } = stasiunDi(t),
+      [x, y, w, h] = O.FAR;
+    assert.ok(lat - far > y && lat + far < y + h, `lintang ${lat}`);
+    assert.ok(
+      lon - far / Math.cos((Math.abs(lat) + far) * D) > x - 3 && lon + far / Math.cos((Math.abs(lat) + far) * D) < x + w + 3,
+      `bujur ${lon}`,
+    );
+  }
+});
+test('stasiun: Matahari di tempat yang bener menurut data NASA', () => {
+  const sun = [16588470, 138581582, 60072857], // J2000, jam 04.06.49 UTC, dari metadata foto EPIC
+    n = (Date.parse('2026-06-15T04:06:49Z') - Date.UTC(2000, 0, 1, 12)) / 864e5,
+    want = O.place(Math.asin(sun[2] / Math.hypot(...sun)) / D, (Math.atan2(sun[1], sun[0]) - O.spin(n)) / D);
+  // koordinat J2000 dan koordinat hari itu beda sekitar 0,37 derajat, soalnya sumbu Bumi goyang pelan
+  assert.ok(O.sunAt(n, new Vector3()).angleTo(want) / D < 0.4);
+  const tinggi = (jam) => Math.asin(stasiunDi(85).y.dot(O.sunAt(O.HOURS[jam] + 85 / 86400, new Vector3()))) / D;
+  assert.ok(
+    tinggi('siang') > 35 && Math.abs(tinggi('senja')) < 4 && tinggi('malam') < -30,
+    `${tinggi('siang')}, ${tinggi('senja')}, ${tinggi('malam')}`,
+  );
 });

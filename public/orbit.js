@@ -46,7 +46,7 @@ export function sunAt(n, v) {
 // jam mulainya, 15 Juni 2026. Siang: jam setengah 10 pagi WIB. Senja: Matahari pas mau tenggelam. Malam: jam 9 malam
 export const HOURS = {
   siang: days('2026-06-15T02:25:00Z'),
-  senja: days('2026-06-15T10:22:00Z'),
+  senja: days('2026-06-15T10:27:00Z'),
   malam: days('2026-06-15T14:00:00Z'),
 };
 // awan badai, tempat petir: lintang, bujur
@@ -80,7 +80,7 @@ const EARTH = /* glsl */ `
   precision highp float; precision highp int; precision highp sampler2D;
   varying vec2 vP;
   uniform sampler2D uAwan, uTinggi, uTanah, uLampu, uAwanJ, uTinggiJ, uTanahJ, uLampuJ, uPuff;
-  uniform mat3 uRay; uniform vec3 uEye, uSun, uMoon; uniform vec2 uTan; uniform float uPix, uEv, uNight, uTime; uniform vec4 uFlash[4];
+  uniform mat3 uRay; uniform vec3 uEye, uSun, uMoon; uniform vec2 uTan; uniform float uPix, uEv, uNight, uLamp; uniform vec4 uFlash[4];
   const float R = ${R.toFixed(1)}, ALT = ${ALT.toFixed(1)}, PEAK = ${PEAK.toFixed(1)}, AIR = 80.0, KM = 111.195;
   const vec4 N = vec4(${NEAR.map((x) => x.toFixed(1)).join(', ')}), F = vec4(${FAR.map((x) => x.toFixed(1)).join(', ')});
 
@@ -145,7 +145,7 @@ const EARTH = /* glsl */ `
     if (w > 0.0) { vec2 u = (g - N.xy) / N.zw; float l = log2(km / 0.6), a = textureLod(uLampu, u, l).r, q = textureLod(uLampu, u, l + 3.2).r; v += w * a * a; s += w * q * q; }
     if (w < 1.0) { vec2 u = (g - F.xy) / F.zw; float l = log2(km / 3.4), a = textureLod(uLampuJ, u, l).r, q = textureLod(uLampuJ, u, l + 2.2).r; v += (1.0 - w) * a * a; s += (1.0 - w) * q * q; }
     float titik = mix(textureLod(uPuff, g * KM / 24.0, log2(max(km, 0.02) / 0.047)).a * 2.0, 1.0, smoothstep(0.1, 0.7, km)); // titik lampu satu-satu, cuma kelihatan dari dekat
-    return (mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.8, 0.55), smoothstep(0.05, 0.7, v)) * v * titik * 2.1 + vec3(1.0, 0.56, 0.26) * s * 0.22) * uNight;
+    return (mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.8, 0.55), smoothstep(0.05, 0.7, v)) * v * titik * 2.1 + vec3(1.0, 0.56, 0.26) * s * 0.22) * uLamp;
   }
 
   vec3 film(vec3 c) { // sama kayak ACES di Three.js
@@ -163,14 +163,14 @@ const EARTH = /* glsl */ `
     if (b < 0.0 && tMasuk > 0.0) {
       // jalan nurunin lapisan awan sampai nyentuh permukaannya
       float t = tMasuk, tp = t, sela = 0.0, selaP = 1.0, c = 0.0, tExit = tembus ? kena(b, PEAK, 1.0) : tG; bool nyentuh = false; vec3 P; vec2 g; float h, km;
-      for (int i = 0; i < 34; i++) {
+      for (int i = 0; i < 46; i++) {
         P = uEye + d * t; float r = length(P); g = peta(P); km = t * uPix; h = puncak(g, km * 1.4, c); sela = r - R - h;
         if (sela < 0.0) { nyentuh = true; break; }
-        tp = t; selaP = sela; float turun = max(-dot(d, P) / r, 0.045); t += max(clamp(sela * 0.55, 0.16, 5.0) * (0.7 + 0.6 * acakan) / turun, km);
+        tp = t; selaP = sela; float turun = max(-dot(d, P) / r, 0.03); t += max(min(clamp(sela * 0.55, 0.16, 5.0) / turun, 6.0 + t * 0.012) * (0.88 + 0.24 * acakan), km);
         if (t > tExit) break;
       }
       if (nyentuh) { // dirapetin
-        float a = tp, z = t; for (int i = 0; i < 4; i++) { float m = mix(a, z, clamp(selaP / (selaP - sela), 0.15, 0.85)); P = uEye + d * m; g = peta(P); h = puncak(g, m * uPix, c); float s = length(P) - R - h; if (s < 0.0) { z = m; sela = s; } else { a = m; selaP = s; } }
+        float a = tp, z = t; for (int i = 0; i < 5; i++) { float m = mix(a, z, clamp(selaP / (selaP - sela), 0.15, 0.85)); P = uEye + d * m; g = peta(P); h = puncak(g, m * uPix, c); float s = length(P) - R - h; if (s < 0.0) { z = m; sela = s; } else { a = m; selaP = s; } }
         t = z; P = uEye + d * t; g = peta(P); km = t * uPix; h = puncak(g, km, c);
       }
       vec3 up = normalize(P), E = normalize(vec3(-up.z, 0.0, up.x) * -1.0), U = cross(up, E);
@@ -185,7 +185,7 @@ const EARTH = /* glsl */ `
         col = warna * (sinar * max(l.z, 0.0) + langit * 0.7);
         vec3 v = -d, hv = normalize(uSun + v); float nh = max(dot(n, hv), 0.001), nv = max(dot(n, v), 0.03), tan2 = (1.0 - nh * nh) / (nh * nh), kasar = 0.022 + 0.02 * textureLod(uPuff, q * KM / 210.0, 0.0).b;
         float kaca = 0.02 + 0.98 * pow(1.0 - max(dot(v, hv), 0.0), 5.0); col += sinar * laut * kaca * exp(-tan2 / kasar) / (kasar * pow(nh, 4.0) * 4.0 * nv) * smoothstep(-0.02, 0.1, l.z);
-        float bulan = max(dot(n, uMoon), 0.0); vec3 hm = normalize(uMoon + v); float nm = max(dot(n, hm), 0.001); col += uNight * vec3(0.55, 0.68, 1.0) * (warna * bulan * 0.035 + laut * 0.0011 * exp(-(1.0 - nm * nm) / (nm * nm) / 0.05) / nv);
+        float bulan = max(dot(n, uMoon), 0.0); vec3 hm = normalize(uMoon + v); float nm = max(dot(n, hm), 0.001); col += uNight * vec3(0.55, 0.68, 1.0) * (warna * bulan * 0.055 + laut * 0.0011 * exp(-(1.0 - nm * nm) / (nm * nm) / 0.05) / nv);
         col += lampu(q, kt) * smoothstep(0.03, -0.09, l.z) + warna * kilat(Q) * 2.0;
       }
 
@@ -196,7 +196,7 @@ const EARTH = /* glsl */ `
         float kena1 = dot(nn, l), lembut = pow(clamp(kena1 * 0.5 + 0.5, 0.0, 1.0), 1.7), teduh = bayangan(g, a + 0.12, l, km, 0.55), celah = clamp(0.72 + 0.5 * (nn.z - 0.6), 0.5, 1.0);
         vec3 sinar = sampai(a, l.z), langit = vec3(0.10, 0.155, 0.255) * smoothstep(-0.15, 0.4, l.z) + sinar * 0.10 * max(l.z, 0.0);
         vec3 putih = sinar * mix(lembut * 0.55, max(kena1, 0.0) * 0.75 + lembut * 0.35, 0.65) * mix(0.16, 1.0, teduh) * smoothstep(-0.09, 0.02, l.z + a * 0.004) + langit * celah;
-        vec3 lm = vec3(dot(uMoon, E), dot(uMoon, U), dot(uMoon, up)); putih += uNight * vec3(0.55, 0.68, 1.0) * 0.034 * (0.25 + 0.75 * max(dot(nn, lm), 0.0)) * celah;
+        vec3 lm = vec3(dot(uMoon, E), dot(uMoon, U), dot(uMoon, up)); putih += uNight * vec3(0.55, 0.68, 1.0) * 0.055 * (0.25 + 0.75 * max(dot(nn, lm), 0.0)) * celah;
         putih += kilat(P) * (0.35 + 1.1 * (1.0 - nn.z) + 0.8 * (1.0 - c)) + lampu(g, km * 9.0) * 0.12 * smoothstep(0.03, -0.09, l.z);
         col = mix(col, putih * (0.6 + 0.32 * smoothstep(0.25, 1.0, c)), tutup); t1 = tembus ? t : mix(tG, t, tutup);
         if (tembus && tutup > 0.5) tembus = false;
@@ -207,7 +207,7 @@ const EARTH = /* glsl */ `
     else tutupLangit = 0.0;
     // cahaya udara malam: lapisan tipis 95 km di atas tanah
     if (b < 0.0) { float x = (rendah - 93.0) / 5.0; float g = rendah > 0.0 ? exp(-x * x) + 0.28 * smoothstep(20.0, 90.0, rendah) * step(rendah, 93.0) : 0.05 * smoothstep(-1200.0, 0.0, rendah);
-      vec3 q = uEye - d * b; float gelap = smoothstep(0.02, -0.2, dot(normalize(q), uSun)); col += uNight * gelap * g * vec3(0.040, 0.046, 0.016) * 0.8; }
+      vec3 q = uEye - d * b; float gelap = smoothstep(0.02, -0.2, dot(normalize(q), uSun)); col += uNight * gelap * g * vec3(0.040, 0.046, 0.018) * 0.55; }
     col = gamma(film(col)) + (acakan - 0.5) / 255.0;
     gl_FragColor = vec4(col, tutupLangit);
   }`;
@@ -272,7 +272,7 @@ export function makeEarth(gl, dir = 'orbit/') {
     uPix: { value: 0.001 },
     uEv: { value: 1 },
     uNight: { value: 0 },
-    uTime: { value: 0 },
+    uLamp: { value: 0 },
     uFlash: { value: [0, 1, 2, 3].map(() => new T.Vector4()) },
   };
   const earth = new T.ShaderMaterial({

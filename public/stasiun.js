@@ -215,7 +215,7 @@ export function tick(dt) {
   const up = v.setFromMatrixColumn(frame, 1),
     high = up.dot(sunE);
   now.sunUp = Math.asin(high) / D;
-  now.dark = smooth(0, -0.22, high);
+  now.dark = smooth(0, -0.2, high);
 
   // mata: ngambang pelan, nggak pernah diem banget
   const sway = calm ? 0 : 1,
@@ -246,8 +246,9 @@ export function tick(dt) {
   U.uMoon.value.setFromMatrixColumn(frame, 0).multiplyScalar(0.7).add(up).normalize();
   U.uTan.value.set(k * cam.aspect, k);
   U.uPix.value = (2 * k) / small.height;
-  U.uEv.value = 1 + 0.9 * now.dark;
+  U.uEv.value = 1 + 0.95 * smooth(0.14, -0.06, high); // makin gelap, matanya makin peka
   U.uNight.value = now.dark;
+  U.uLamp.value = smooth(0.07, -0.09, high); // lampu kota udah kelihatan dari senja
   if (now.dark > 0.2 && clock > nextFlash) {
     strike(clock);
     nextFlash = clock + 0.35 + Math.random() * 2.2;
