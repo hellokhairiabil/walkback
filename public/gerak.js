@@ -95,6 +95,8 @@ export const newMan = () => ({
   lead: 1, // kaki yang napak duluan habis lompat: 0 kiri, 1 kanan
   gx: 0, // badannya udah geser berapa dari S, biar batunya kejangkau
   gz: 0,
+  sx: 0, // posisi S terakhir
+  sz: 0,
   low: 0,
   had: 0,
   go: false,
@@ -107,26 +109,36 @@ const parity = (g, odd) => {
 };
 // at: { x, y, z } posisi S yang udah dihalusin antar langkah hitungan
 export function follow(man, S, at, yaw, dt, ladder = null) {
-  // habis dipindah jauh: lupain geserannya
-  if (Math.hypot(at.x + man.gx - man.x, at.z + man.gz - man.z) > 1.5) man.gx = man.gz = 0;
+  // S-nya loncat ke samping pas kesandung batu: badannya nyusul halus. Kalau dipindah jauh, lupain aja
+  const jx = at.x - man.sx,
+    jz = at.z - man.sz,
+    leap = Math.hypot(jx, jz);
+  if (leap > 1.5) man.gx = man.gz = 0;
+  else if (leap > 0.25) {
+    man.gx -= jx;
+    man.gz -= jz;
+  }
+  man.sx = at.x;
+  man.sz = at.z;
   let mx = 0,
     mz = 0,
     reach = false;
   const T = S.take > 0 && S.mode === 'main' ? target(S) : null,
     v0 = Math.hypot(S.vx, S.vz);
-  if (T && T.kind === 'ambil') {
-    // mendekat dulu sampai batunya kejangkau, baru jongkok
-    man.rock = T.crater;
-    const dx = T.crater.spot.x - at.x - man.gx,
-      dz = T.crater.spot.z - at.z - man.gz,
+  if (T && (T.kind === 'ambil' || ladder)) {
+    // mendekat dulu sampai batunya kejangkau, baru jongkok. Kalau mau naik: sampai di depan tangga
+    const rock = T.kind === 'ambil';
+    if (rock) man.rock = T.crater;
+    const dx = (rock ? T.crater.spot.x : ladder.x + ladder.ux * 0.2) - man.sx - man.gx,
+      dz = (rock ? T.crater.spot.z : ladder.z + ladder.uz * 0.2) - man.sz - man.gz,
       d = Math.hypot(dx, dz) || 1,
-      far = d - 0.32,
+      far = rock ? d - 0.32 : d,
       go = clamp(far * 5, -0.5, 1.15) * (1 - man.low);
     mx = (dx / d) * go;
     mz = (dz / d) * go;
-    reach = far < 0.16;
-  } else if (v0 > 0.2) {
-    const e = Math.exp(-dt * v0 * 0.9); // geserannya ilang pelan-pelan sambil jalan
+    reach = rock && far < 0.16;
+  } else if (v0 > 0.2 || S.mode === 'jatuh') {
+    const e = Math.exp(-dt * (S.mode === 'jatuh' ? 4 : v0 * 0.9)); // geserannya ilang pelan-pelan sambil jalan
     man.gx *= e;
     man.gz *= e;
   }
@@ -186,9 +198,10 @@ export function follow(man, S, at, yaw, dt, ladder = null) {
   man.air = S.air && S.mode === 'main';
 
   // badan ngikutin arah lihat. Pas diem, baru ikut muter kalau nengoknya udah jauh
-  const turn = short(yaw - man.yaw);
+  const turn = S.mode === 'jatuh' ? 0 : short(yaw - man.yaw);
   man.yaw += S.mode === 'naik' || v > 0.3 || man.air ? turn * (1 - Math.exp(-dt * 14)) : 0;
-  if (v <= 0.3 && Math.abs(turn) > 28) man.yaw += turn * (1 - Math.exp(-dt * 6));
+  // nunduk lihat kaki: badannya dilurusin, biar kakinya nggak serong di layar
+  if (v <= 0.3 && Math.abs(turn) > 28 - 26 * smooth(-28, -50, man.nod)) man.yaw += turn * (1 - Math.exp(-dt * 6));
   man.look = short(yaw - man.yaw);
   return v;
 }
@@ -262,19 +275,19 @@ function chase(c, goal, dt, w = c.w) {
 
 // ---------- jatuh ke depan terus bangun, 6 detik. Pasangannya kunci kamera di app.js ----------
 const FALL = {
-  lean: [0, 8, 0.35, 19, 0.6, 36, 0.9, 56, 1.1, 70, 1.3, 80, 1.6, 75, 2, 80, 3.8, 79, 4.4, 58, 5, 40, 5.5, 20, 6, 5],
-  // kaki: maju mundurnya dari kamera, tinggi ujung sepatunya, dan jinjitnya
+  lean: [0, 8, 0.35, 19, 0.6, 36, 0.9, 56, 1.1, 70, 1.3, 80, 1.6, 75, 2, 80, 4.45, 80, 5, 56, 5.5, 27, 6, 5],
+  // kaki: mata kakinya berapa jauh di depan kamera, tinggi ujung sepatunya, dan jinjitnya
   L: {
-    z: [0.3, -0.42, 0.6, -0.86, 0.9, -1.24, 1.3, -1.6, 3.9, -1.6, 4.45, -1.2, 5, -1.02, 5.2, -0.98, 5.65, -0.2],
-    up: [0.3, 0.1, 0.9, 0.06, 1.3, 0.01, 3.9, 0, 4.2, 0.05, 4.7, 0, 5.2, 0, 5.4, 0.08, 5.65, 0],
-    tip: [0.3, 30, 0.6, 48, 0.9, 66, 1.3, 106, 3.9, 110, 4.5, 82, 5, 58, 5.3, 34, 5.65, 0],
+    z: [0.3, -0.55, 0.6, -0.98, 0.9, -1.36, 1.3, -1.66, 4.1, -1.66, 4.55, -1.27, 5, -1.1, 5.2, -1.05, 5.65, -0.29],
+    up: [0.3, 0.1, 0.9, 0.06, 1.3, 0.01, 3.9, 0, 4.2, 0.03, 4.6, 0, 5.2, 0, 5.4, 0.08, 5.65, 0],
+    tip: [0.3, 30, 0.6, 48, 0.9, 66, 1.3, 106, 3.9, 110, 4.5, 84, 5, 60, 5.3, 34, 5.65, 0],
     down: 5.65,
   },
   R: {
-    z: [0.3, -0.3, 0.6, -0.78, 0.9, -1.2, 1.3, -1.56, 3.9, -1.56, 4.4, -0.95, 4.85, -0.24],
-    up: [0.3, 0.14, 0.9, 0.12, 1.3, 0.03, 1.7, 0, 3.9, 0, 4.35, 0.08, 4.85, 0],
-    tip: [0.3, 38, 0.6, 58, 0.9, 74, 1.3, 103, 3.9, 107, 4.35, 74, 4.85, 0],
-    down: 4.85,
+    z: [0.3, -0.45, 0.6, -0.9, 0.9, -1.32, 1.3, -1.63, 4.1, -1.63, 4.5, -1.02, 4.9, -0.33],
+    up: [0.3, 0.14, 0.9, 0.12, 1.3, 0.03, 1.7, 0, 3.9, 0, 4.4, 0.09, 4.9, 0],
+    tip: [0.3, 38, 0.6, 58, 0.9, 74, 1.3, 103, 3.9, 107, 4.4, 62, 4.9, 0],
+    down: 4.9,
   },
 };
 // berlutut: kaki kanan mundur duluan, terus kiri, terus duduk di tumit
@@ -363,7 +376,9 @@ export function makeBody(floor, ladder = null) {
     ref = -0.2, // titik tumpu kaki, dihitung dari kamera
     dip = 0,
     dipV = 0,
+    sag = 0,
     wasAir = false,
+    wasWalk = false,
     wasMode = '',
     hit = 0,
     airTime = 0,
@@ -429,13 +444,15 @@ export function makeBody(floor, ladder = null) {
   // diem: kalau kakinya ketinggalan atau badannya muter, melangkah kecil satu-satu
   function idle(dt, wide, toe, zL, zR) {
     let worst = null,
-      most = 1;
+      most = 1,
+      far = 0;
     for (const { s, foot: f } of sides) {
       const z = s > 0 ? zL : zR,
         x = wx(z, s * wide),
         y = wz(z, s * wide),
         a = yaw - s * toe,
-        off = Math.max(Math.hypot(f.x - x, f.z - y) / 0.1, Math.abs(short(f.a - a)) / 16);
+        gap = Math.hypot(f.x - x, f.z - y),
+        off = Math.max(gap / 0.1, Math.abs(short(f.a - a)) / 16);
       if (f.u > 1) lift(f, 0.03, 0.22);
       if (!f.on) swing(f, x, y, a, 0, dt);
       else {
@@ -445,10 +462,11 @@ export function makeBody(floor, ladder = null) {
         if (off > most) {
           most = off;
           worst = f;
+          far = gap;
         }
       }
     }
-    if (worst && LL.foot.on && RR.foot.on) lift(worst, 0.045, clamp(0.46 - most * 0.04, 0.22, 0.42));
+    if (worst && LL.foot.on && RR.foot.on) lift(worst, 0.045, Math.max(clamp(0.46 - most * 0.04, 0.22, 0.42), far * 0.6));
   }
   function stride(m, v, dt) {
     const s2 = touch(v),
@@ -483,7 +501,7 @@ export function makeBody(floor, ladder = null) {
       toLand = (m.vy + Math.sqrt(Math.max(0, m.vy * m.vy + 2 * CFG.g * h))) / CFG.g,
       tuck = smooth(0.05, 0.42, airTime) * smooth(0.06, 0.55, toLand),
       go = clamp(Math.hypot(m.vx, m.vz) / 2, 0, 1),
-      e = 1 - Math.exp(-dt * (toLand < 0.3 ? 16 : 3 + 7 * smooth(0.05, 0.4, airTime)));
+      e = 1 - Math.exp(-dt * (toLand < 0.3 ? 16 + 60 * smooth(0.25, 0.03, toLand) : 3 + 7 * smooth(0.05, 0.4, airTime)));
     for (const { s, foot: f } of sides) {
       const first = s > 0 === (m.lead === 0),
         z = ref - tuck * (first ? 0.1 : 0.2) + go * (first ? 0.2 : -0.16),
@@ -499,18 +517,20 @@ export function makeBody(floor, ladder = null) {
     }
   }
   function tumble(t, start) {
-    for (const { s, n, foot: f } of sides) {
+    for (const o of sides) {
+      const { s, n, foot: f } = o;
       if (start) lift(f, 0, 1);
       const K = FALL[n],
         e = smooth(0, 0.3, t),
-        z = key(t, K.z),
+        tip = key(t, K.tip),
+        z = key(t, K.z) - sole.half - o.ankle.y * Math.sin(tip * D) + (sole.half - o.ankle.z) * Math.cos(tip * D),
         x = s * (0.13 + 0.05 * smooth(3.9, 5, t));
       f.u = 2;
       f.on = t >= K.down;
       f.x = f.sx + (wx(z, x) - f.sx) * e;
       f.z = f.sz + (wz(z, x) - f.sz) * e;
       f.a = f.sa + short(yaw - s * 5 - f.sa) * e;
-      f.tip = f.st + (key(t, K.tip) - f.st) * e;
+      f.tip = f.st + (tip - f.st) * e;
       f.y = floor(f.x, f.z) + f.sy * (1 - e) + key(t, K.up) * e;
       if (f.on) f.u = 1;
     }
@@ -539,7 +559,8 @@ export function makeBody(floor, ladder = null) {
     );
   };
   // q: badannya udah naik berapa anak tangga. Kaki kiri di anak tangga genap, kanan di ganjil, tangannya nyilang
-  function climb(q, start) {
+  function climb(q, start, dt) {
+    const e = 1 - Math.exp(-dt * 24);
     for (const { s, foot: f } of sides) {
       if (start) lift(f, 0, 1);
       const odd = s > 0 ? 0 : 1,
@@ -552,11 +573,11 @@ export function makeBody(floor, ladder = null) {
       ve.lerp(vf, u);
       f.u = 2;
       f.on = false;
-      f.x = ve.x - ladder.ux * (0.02 + 0.13 * arc);
-      f.z = ve.z - ladder.uz * (0.02 + 0.13 * arc);
-      f.y = ve.y + 0.06 * arc;
-      f.a = yaw;
-      f.tip = 10 * arc;
+      f.x += (ve.x - ladder.ux * (0.02 + 0.13 * arc) - f.x) * e;
+      f.z += (ve.z - ladder.uz * (0.02 + 0.13 * arc) - f.z) * e;
+      f.y += (ve.y + 0.06 * arc - f.y) * e;
+      f.a += short(yaw - f.a) * e;
+      f.tip += (10 * arc - f.tip) * e;
     }
   }
 
@@ -605,10 +626,13 @@ export function makeBody(floor, ladder = null) {
         else hi = m;
       }
       heel(o, hi);
+      f.tip = hi;
       const flatD = Math.hypot(ankle.x - hip.x, ankle.z - hip.z);
       need = Math.max(0, hip.y - ankle.y - Math.sqrt(Math.max(0, o.leg.max ** 2 - flatD ** 2)));
     }
-    ve.set(Math.sin((turn / 2) * D), 0, Math.cos((turn / 2) * D)).applyQuaternion(Q.hips);
+    // engsel lututnya selalu di sumbu kiri-kanan, ke mana pun kakinya ngarah: berdiri, jongkok, tengkurap
+    vd.set(Math.cos((turn / 2) * D), 0, -Math.sin((turn / 2) * D));
+    ve.subVectors(ankle, hip).cross(vd);
     bend(o.leg, hip, ankle, ve, Q['thigh' + n], Q['shin' + n], P['shin' + n], P['foot' + n]);
     Q['foot' + n].copy(boot).multiply(qa.setFromAxisAngle(UP, -s * sole.out * D));
     return need;
@@ -628,10 +652,10 @@ export function makeBody(floor, ladder = null) {
       S = P['arm' + n],
       late = Math.sin(m.gait * Math.PI - 0.4) * -s, // tangan kanan maju bareng kaki kiri
       right = s < 0;
-    let fwd = 3 + 2 * w + 5 * r * w + (right ? 2 : 0) + 0.8 * sway * (1 - w),
+    let fwd = 3 + 2 * w + 2 * r * w + (right ? 2 : 0) + 0.8 * sway * (1 - w),
       out = 17.5 + 2.5 * w + 4 * r * w + 0.8 * breath * (1 - w),
-      flex = (right ? 27 : 23) + 7 * w + 48 * r * w,
-      turned = 16 + 10 * r * w,
+      flex = (right ? 27 : 23) + 7 * w + 42 * r * w,
+      turned = 14 - 4 * r * w,
       curl = 12 + 8 * w,
       grip = 0,
       quick = 1;
@@ -653,23 +677,18 @@ export function makeBody(floor, ladder = null) {
       out += (right ? 0 : 6) * u;
       flex += (right ? 0 : 34) * u;
     }
-    if (right && m.duck > 0.02 && m.rock) {
-      // tangan kanan ke batunya
-      grip = smooth(0.3, 0.9, m.duck);
-      const c = m.rock.spot;
+    if (right && m.rock && (m.duck > 0.02 || m.stow > 0)) {
+      // tangan kanan ke batunya, terus masukin ke kantong paha
+      const c = m.rock.spot,
+        u = m.stow > 0 ? smooth(1, 0.45, m.stow) : 0;
+      grip = Math.max(smooth(0.3, 0.9, m.duck), smooth(0, 0.25, m.stow));
       local(o.hold, c.x, floor(c.x, c.z) + 0.29, c.z).z -= 0.07;
       o.hold.x -= 0.03;
+      o.hold.lerp(vb.set(-0.135, 0.015, 0.075).applyQuaternion(Q.thighR).add(P.thighR), u);
       palm(o, -0.72, 0.7, 0.1, -0.7, -0.72);
-      o.pole.set(-0.75, 0.25, -0.5);
-      curl = 34;
-    } else if (right && m.stow > 0) {
-      // terus ke kantong paha
-      grip = smooth(0, 0.3, m.stow);
-      o.hold.set(-0.135, 0.015, 0.075).applyQuaternion(Q.thighR).add(P.thighR);
-      palm(o, -1, 0.1, -0.1, 0, -0.2);
-      o.palm.slerp(Q.forearmR, 0.6);
-      o.pole.set(-0.55, 0.1, -0.85);
-      curl = 46;
+      o.palm.slerp(Q.forearmR, u);
+      o.pole.set(-0.75 + 0.2 * u, 0.25, -0.5 - 0.35 * u);
+      curl = 34 + 12 * u;
     } else if (m.mode === 'jatuh') {
       // telapak tangan duluan yang nyentuh tanah, terus dorong badannya naik
       fwd = key(m.t, [0, 12, 0.5, 60, 1, 86, 4.3, 60, 5.2, 34, 6, 5]);
@@ -771,9 +790,9 @@ export function makeBody(floor, ladder = null) {
     sway = Math.sin(clock * 0.41) * 0.7 + Math.sin(clock * 0.93 + 1.3) * 0.3;
 
     // sasaran badan
-    let lean = 4.5 + 1.5 * w + 6.5 * r * w,
+    let lean = 4.5 + 1.5 * w + 8 * r * w,
       hips = lean * 0.45,
-      sink = 0.02 + 0.02 * w + 0.012 * r * w,
+      sink = 0.018 + 0.014 * w + 0.018 * r * w,
       follows = 0,
       quick = 8;
     if (air) {
@@ -782,7 +801,7 @@ export function makeBody(floor, ladder = null) {
       sink = 0.012;
     }
     if (duck || knee) {
-      lean += duck ? (64 - lean) * duck : 15 * Math.sin(Math.PI * knee);
+      lean += duck ? (72 - lean) * duck : 15 * Math.sin(Math.PI * knee);
       hips = lean * 0.62;
       follows = 1;
       quick = 14;
@@ -855,12 +874,15 @@ export function makeBody(floor, ladder = null) {
       for (const o of sides)
         if (v < 0.6 || o.s > 0 === (m.lead === 0)) land(o.foot);
     if (fall) tumble(m.t, began);
-    else if (up) climb(m.t, began);
+    else if (up) climb(m.t, began, dt);
     else if (knee) kneel(knee, began);
     else if (air) dangle(m, dt);
     else if (walking) stride(m, v, dt);
-    else if (duck > 0.02) {
-      idle(dt, 0.15, 5, -0.3, -0.98);
+    else if (wasWalk) {
+      for (const { foot: f } of sides) if (!f.on) lift(f, 0.03, 0.3);
+      idle(dt, 0.17, 8, ref, ref);
+    }    else if (duck > 0.02) {
+      idle(dt, 0.15, 5, -0.34, -1.26);
       if (RR.foot.on) RR.foot.tip = 48 * smooth(0.25, 0.9, duck); // lutut kanan turun, ujung sepatunya tetap napak
     } else idle(dt, 0.17, 8, ref, ref);
     // kaki yang di depan jadi tumpuan pas mulai jalan. Yang di belakang melangkah duluan
@@ -874,10 +896,10 @@ export function makeBody(floor, ladder = null) {
     const legs = k.base.v - k.sink.v + bob(m.gait, Math.max(v, 0.2)) * k.walk.v + dip;
     body.offset.set(k.side.v - cs * (0.026 * A + 0.014 * U), legs + (m.eye - 0.02 - eye.y - legs) * k.eye.v, z);
     chain();
-    const drop = Math.max(leg(LL), leg(RR));
-    if (drop > 0) {
-      // kakinya nggak nyampe: badannya yang turun, bukan kakinya yang ngambang
-      body.offset.y -= drop;
+    // kakinya nggak nyampe: badannya yang turun, bukan kakinya yang ngambang. Naiknya lagi pelan
+    sag = Math.max(leg(LL), leg(RR), sag * Math.exp(-dt * 6) - 0.0005);
+    if (sag > 0) {
+      body.offset.y -= sag;
       chain();
       leg(LL);
       leg(RR);
@@ -887,6 +909,7 @@ export function makeBody(floor, ladder = null) {
     body.still = !fresh && rest > 0.99 && LL.foot.on && RR.foot.on && Math.abs(k.lean.d) + Math.abs(k.look.d) < 1 && Math.abs(dipV) < 0.01;
     fresh = false;
     wasAir = air;
+    wasWalk = walking;
     wasMode = knee ? 'lutut' : m.mode;
   }
   return body;
