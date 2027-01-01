@@ -433,7 +433,18 @@ function showcase(breath) {
   });
   yaw = homeYaw();
   pitch = restPitch;
-  Object.assign(man, { x: SPOT.x, y: foot, z: SPOT.z, yaw: G.EARTH_AZ, vx: 0, vz: 0, mode: 'main', air: false, duck: 0, stow: 0 });
+  Object.assign(man, {
+    x: SPOT.x,
+    y: foot,
+    z: SPOT.z,
+    yaw: G.EARTH_AZ,
+    vx: 0,
+    vz: 0,
+    mode: 'main',
+    air: false,
+    duck: 0,
+    stow: 0,
+  });
   man.knee = phase === 'hasil' && !S.end?.home ? 1 : 0; // nggak sempet pulang: tetap berlutut lihat Bumi
   man.eye = EYE - 0.75 * man.knee;
   man.look = 0;
@@ -473,7 +484,7 @@ function camera(dt, now) {
   const climbing = S.mode === 'naik' && !calm;
   if (climbing) {
     yaw += short(45 - yaw) * (1 - Math.exp(-dt * 6)); // ngadep tangga
-    pitch += (14 - pitch) * (1 - Math.exp(-dt * 5));
+    pitch += (-12 - pitch) * (1 - Math.exp(-dt * 5)); // tangannya kelihatan
   }
   const v = follow(man, S, at, yaw, phase === 'jeda' ? 0 : dt, calm ? null : G.LADDER),
     { x, y, z } = man,
@@ -890,7 +901,12 @@ function tick(dt, now, paint = true) {
     if (c.go || c.turn) {
       if (wantFocus && c.go) setFocus(false);
       if ($('stik').classList.contains('contoh')) $('stik').className = stick.id === null ? '' : 'ada';
-      if (Math.hypot(S.x - G.SPOT.x, S.z - G.SPOT.z) > 1.5 && told.has('mulai') && $('petunjuk').textContent.startsWith('Tahan di sini')) untip();
+      if (
+        Math.hypot(S.x - G.SPOT.x, S.z - G.SPOT.z) > 1.5 &&
+        told.has('mulai') &&
+        $('petunjuk').textContent.startsWith('Tahan di sini')
+      )
+        untip();
     }
     if (S.mode === 'main') yaw += c.turn * dt;
     acc += dt;
@@ -906,7 +922,7 @@ function tick(dt, now, paint = true) {
     $('helm').style.setProperty('--gelap', smooth(2.2, 4.2, clock));
     if (clock > 4.4) result();
   } else if (phase === 'main')
-    $('helm').style.setProperty('--gelap', S.mode === 'naik' ? smooth(0, 0.7, 1 - S.timer / C.climbTime) : 0);
+    $('helm').style.setProperty('--gelap', S.mode === 'naik' ? smooth(0.45, 0.88, 1 - S.timer / C.climbTime) : 0);
   else if (phase === 'turun')
     $('helm').style.setProperty('--gelap', calm ? 0 : clock < 0.8 ? smooth(0.52, 0.76, clock) : 1 - smooth(0.86, 1.3, clock));
   else if (phase === 'hasil') $('helm').style.setProperty('--gelap', 1 - smooth(0, 1.1, clock));

@@ -4,7 +4,7 @@ import { clamp } from './rules.js';
 
 const D = Math.PI / 180,
   TALL = 1.9, // tinggi astronot
-  SPAN = 0.44; // lebarnya dibanding tingginya
+  SPAN = 0.48; // lebarnya dibanding tingginya
 
 // text, card: kotak [kiri, atas, kanan, bawah] di layar. earth: { az, el }. spot: { x, y, z } kakinya. floor: (x, z) -> tinggi tanah
 // balikin kameranya, sama kotak astronotnya di layar. shift: titik tengah lensa digeser ke bawah segini piksel
@@ -29,7 +29,17 @@ export function frameTitle({ W, H, fov, text, card, earth, spot, floor }) {
     ex = W * 0.45;
   }
   const wide = H / 2 / Math.tan((fov / 2) * D),
-    out = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov, shift: 0, box: [x - (tall * SPAN) / 2, foot - tall, x + (tall * SPAN) / 2, foot] };
+    out = {
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      fov,
+      shift: 0,
+      box: [x - (tall * SPAN) / 2, foot - tall, x + (tall * SPAN) / 2, foot],
+    };
   // F: panjang lensa dalam piksel, ey: Bumi di ketinggian mana. Balikin tinggi kamera dari tanah
   const aim = (F, ey) => {
     const mid = ey + 0.55 * (foot - ey),

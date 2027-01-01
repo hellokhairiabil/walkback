@@ -45,6 +45,9 @@ Di tantangan, lari lebih irit oksigen per meter, tapi jatuh itu mahal. Di bar ok
 | Pinggir Bumi yang nggak kefoto | Dicerminin dari sebelahnya. Cuma tipis di tepi, dan agak lebar di sisi selatan pas ada Matahari |
 | Bentuk tanah, batu, dan modul | Karangan |
 | Lompatan, melayang, jatuh | Gravitasi Bulan, 1,62 m/detik² |
+| Baju astronot | Explorer A7, rancangan Abil. Bukan baju NASA |
+| Gerak badan astronot | Hitungan. Lompatnya pakai angka John Young di Apollo 16. Jalan, lari, jatuh, dan cara bangunnya niru gaya kru Apollo, panjang langkahnya perkiraan |
+| Debu di sepatu | Karangan, tempat nempelnya niru baju Apollo |
 
 Di stasiun luar angkasa:
 
@@ -79,6 +82,10 @@ Dua keadaan langitnya diambil dari 15 Juni 2026 jam 04.07 UTC (Matahari tenggela
 | `public/stasiun.js` | Stasiunnya, cahaya, petir, dan mata pemain di stasiun |
 | `public/bintang.js` | Bintang dan Bima Sakti, dipakai di Bulan dan di stasiun |
 | `public/orbit/` | Peta awan, tinggi awan, daratan, lampu kota, dan model stasiun. Baru diunduh pas pilih Dekat Bumi |
+| `public/gerak.js` | Gerak badan: dari langkah, lompat, jatuh, dan ambil batu jadi putaran tiap sendi. Tanpa gambar |
+| `public/astronot.js` | Model astronot, debu di sepatunya, bayangannya, sama badan cadangan kalau modelnya gagal dimuat |
+| `public/astronot.glb` | Modelnya: `badan`, `helm`, `visor`, 19 tulang |
+| `public/judul.js` | Kamera layar judul: dihitung mundur dari tempat tulisan, kartu, dan Bumi. Tanpa gambar |
 | `public/app.js` | Kendali, kamera, dan tulisan di layar |
 | `public/three.js` | Three.js 0.187.0 (MIT), cuma bagian yang dipakai |
 | `alat/` | Buat bikin ulang `three.js`, `bintang.bin`, `bima-sakti.webp`, dan foto Bumi |

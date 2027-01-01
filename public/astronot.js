@@ -62,7 +62,7 @@ function coarse(g, cell) {
 export function makeAstronaut(world, floor, ladder, grain) {
   const root = new T.Group(),
     body = makeBody(floor, ladder),
-    ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), // nggak kelihatan, tapi bayangannya ada
+    ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: T.DoubleSide }), // nggak kelihatan, tapi bayangannya ada
     stand = new T.Group(),
     parts = {},
     q = new T.Quaternion(),
@@ -132,10 +132,11 @@ export function makeAstronaut(world, floor, ladder, grain) {
       for (const m of meshes[n]) {
         m.receiveShadow = true;
         m.frustumCulled = false; // kotaknya dari pose berdiri, jadi nggak bisa dipercaya
-        if (n === 'visor') continue;
-        if (m.material.map) m.material.map.anisotropy = 4;
-        if (!grained.has(m.material)) dusty(m.material, grain);
-        grained.add(m.material);
+        if (n !== 'visor') {
+          if (m.material.map) m.material.map.anisotropy = 4;
+          if (!grained.has(m.material)) dusty(m.material, grain);
+          grained.add(m.material);
+        }
         const low = new T.SkinnedMesh(coarse(m.geometry, 0.022), ghost);
         low.bind(m.skeleton, m.bindMatrix);
         low.frustumCulled = false;
@@ -147,7 +148,11 @@ export function makeAstronaut(world, floor, ladder, grain) {
       }
     bones = list;
     const hip = bones.find((b) => b.n === 'hips');
-    hips = { bone: hip.bone, at: hip.bone.position.clone(), inv: new T.Matrix3().setFromMatrix4(hip.bone.parent.matrixWorld).invert() };
+    hips = {
+      bone: hip.bone,
+      at: hip.bone.position.clone(),
+      inv: new T.Matrix3().setFromMatrix4(hip.bone.parent.matrixWorld).invert(),
+    };
     root.remove(stand);
     root.add(scene, ...meshes.bayangan);
     body.setRest(rest);
@@ -191,8 +196,7 @@ export function makeAstronaut(world, floor, ladder, grain) {
       hips.bone.position.copy(body.offset).applyMatrix3(hips.inv).add(hips.at);
     },
     // titik di telapak tangan kanan, buat batu yang lagi dipegang
-    palm: (out) =>
-      root.localToWorld(out.set(0.075, -0.1, 0.03).applyQuaternion(body.Q.handR).add(body.P.handR)),
+    palm: (out) => root.localToWorld(out.set(0.075, -0.1, 0.03).applyQuaternion(body.Q.handR).add(body.P.handR)),
     load(done) {
       loading ??= new Promise((ok, no) =>
         new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder).load('./astronot.glb', (g) => ok(g.scene), undefined, no),

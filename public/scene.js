@@ -1160,9 +1160,20 @@ export function place(v, b, dt, now) {
     dirty = true;
   }
   // malam dari belakang: punggungnya cuma kena pantulan tanah. Di layar judul dianggap matanya udah biasa gelap
-  bounce.intensity = night ? (b.inside ? 0.18 : 1.8) : 0.62;
+  // siang, di depan sisi gelap modul atau jongkok di bayangan sendiri: matanya nyesuain
+  const lx = LANDER.x - v.x,
+    lz = LANDER.z - v.z,
+    ld = Math.hypot(lx, lz),
+    facing = (lx * Math.sin(v.yaw * D) - lz * Math.cos(v.yaw * D)) / ld,
+    dim = night ? 0 : Math.max(smooth(7.5, 4, ld) * smooth(0.2, 0.75, facing), 0.55 * b.duck),
+    glowTo = night ? (b.inside ? 0.18 : 1.8) : 0.62 + 2.6 * dim;
+  bounce.intensity += (glowTo - bounce.intensity) * (b.inside ? 1 - Math.exp(-dt * 3) : 1);
   const ahead = b.inside ? 9 : 0,
-    t = vo.set((b.inside ? v.x : b.x - 1.2) + Math.sin(v.yaw * D) * ahead, b.y, (b.inside ? v.z : b.z - 1.5) - Math.cos(v.yaw * D) * ahead),
+    t = vo.set(
+      (b.inside ? v.x : b.x - 1.2) + Math.sin(v.yaw * D) * ahead,
+      b.y,
+      (b.inside ? v.z : b.z - 1.5) - Math.cos(v.yaw * D) * ahead,
+    ),
     sx = (2 * SHADE.x) / SHADE.px,
     sy = (2 * SHADE.y) / SHADE.px,
     a = t.dot(lampRight),
