@@ -14,7 +14,7 @@ export function frameTitle({ W, H, fov, text, card, earth, spot, floor }) {
     // HP berdiri: di kanan tulisan, di atas kartu
     foot = card[1] - 9;
     tall = Math.min(H * 0.335, foot - 40, (W - text[2] - 12) / SPAN);
-    x = W - 7 - (tall * SPAN) / 2;
+    x = W - 7 - (tall * SPAN) / 2 + tall * 0.04; // badannya condong ke Bumi, jadi kakinya agak ke kanan
     ex = W * 0.38;
   } else if (H <= 480) {
     // HP miring: di antara tulisan dan kartu

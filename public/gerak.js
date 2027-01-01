@@ -101,7 +101,7 @@ export const newMan = () => ({
   go: false,
   up: null, // titik mulai naik tangga
 });
-const DUCK = 0.88; // mata turun segini pas jongkok
+const CLOSE = 0.34; // matanya segini ke dalam dari anak tangga paling bawah, biar tangannya kejangkau
 const parity = (g, odd) => {
   const n = Math.ceil(g);
   return (n % 2 !== 0) === odd ? n : n + 1;
@@ -128,8 +128,8 @@ export function follow(man, S, at, yaw, dt, ladder = null) {
     // mendekat dulu sampai batunya kejangkau, baru jongkok. Kalau mau naik: sampai di depan tangga
     const rock = T.kind === 'ambil';
     if (rock) man.rock = T.crater;
-    const dx = (rock ? T.crater.spot.x : ladder.x + ladder.ux * 0.2) - man.sx - man.gx,
-      dz = (rock ? T.crater.spot.z : ladder.z + ladder.uz * 0.2) - man.sz - man.gz,
+    const dx = (rock ? T.crater.spot.x : ladder.x + ladder.ux * CLOSE) - man.sx - man.gx,
+      dz = (rock ? T.crater.spot.z : ladder.z + ladder.uz * CLOSE) - man.sz - man.gz,
       d = Math.hypot(dx, dz) || 1,
       far = rock ? d - 0.21 : d,
       top = man.low > 0 ? 0.14 : 1.15, // sambil jongkok: tinggal condong dikit
@@ -167,7 +167,7 @@ export function follow(man, S, at, yaw, dt, ladder = null) {
       q = -0.9 + (t - 0.5) * 2;
     man.up ??= { x: man.x, z: man.z };
     const rise = Math.max(0, q + 0.3),
-      inn = 0.2 + rise * ladder.inn,
+      inn = CLOSE + rise * ladder.inn,
       x = ladder.x + ladder.ux * inn,
       z = ladder.z + ladder.uz * inn,
       px = man.up.x + (x - man.up.x) * u,
@@ -758,9 +758,10 @@ export function makeBody(floor, ladder = null) {
       palm(o, -0.05, 1, -0.22, -1, 0);
       o.pole.set(s * 0.75, 0.45, -0.5);
     } else if (m.mode === 'naik') {
-      const odd = right ? 1 : 0,
-        i = 2 * Math.floor((m.t + 3.3 - odd) / 2) + odd,
-        u = smooth(0, 1, (m.t - i + 1.9) / 0.6);
+      // tangan kanan di anak tangga genap, setinggi mata, jadi kelihatan dari dalam helm
+      const odd = right ? 0 : 1,
+        i = 2 * Math.floor((m.t + 4.3 - odd) / 2) + odd,
+        u = smooth(0, 1, (m.t - i + 2.9) / 0.6);
       rung(ve, i, s * 0.17).lerp(rung(vf, i + 2, s * 0.17), u);
       const off = 0.085 + 0.09 * Math.sin(Math.PI * u);
       local(o.hold, ve.x - ladder.ux * off, ve.y - 0.035, ve.z - ladder.uz * off);
