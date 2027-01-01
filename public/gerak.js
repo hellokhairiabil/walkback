@@ -406,6 +406,8 @@ export function makeBody(floor, ladder = null) {
     wasWalk = false,
     wasMode = '',
     wasDuck = 0,
+    hipY = 0.9, // pangkal paha kanan di gambar sebelumnya
+    hipZ = -0.2,
     hit = 0,
     airTime = 0,
     clock = 0,
@@ -762,7 +764,7 @@ export function makeBody(floor, ladder = null) {
       const odd = right ? 0 : 1,
         i = 2 * Math.floor((m.t + 4.3 - odd) / 2) + odd,
         u = smooth(0, 1, (m.t - i + 2.9) / 0.6);
-      rung(ve, i, s * 0.17).lerp(rung(vf, i + 2, s * 0.17), u);
+      rung(ve, i, s * 0.135).lerp(rung(vf, i + 2, s * 0.135), u);
       const off = 0.085 + 0.09 * Math.sin(Math.PI * u);
       local(o.hold, ve.x - ladder.ux * off, ve.y - 0.035, ve.z - ladder.uz * off);
       palm(o, 0.42, 0.9, 0, -0.9, 0.42);
@@ -938,9 +940,8 @@ export function makeBody(floor, ladder = null) {
       idle(dt, 0.17, 8, ref, ref);
     } else if (duck > 0.02 && duck >= wasDuck) {
       // kaki kanan mundur sejauh yang kejangkau, makin jauh begitu pinggulnya turun
-      const hip = P.thighR,
-        far = Math.sqrt(Math.max(0.02, RR.leg.max ** 2 - (hip.y - 0.2) ** 2));
-      idle(dt, 0.15, 5, -0.34, Math.max(-1.26, hip.z - far + 0.12));
+      const far = Math.sqrt(Math.max(0.02, RR.leg.max ** 2 - (hipY - 0.2) ** 2));
+      idle(dt, 0.15, 5, -0.34, Math.max(-1.26, hipZ - far + 0.12));
       chase(k.toe, RR.foot.on ? 48 * smooth(0.25, 0.9, duck) : 0, dt); // lutut kanan turun, ujung sepatunya tetap napak
       RR.foot.tip = Math.max(RR.foot.tip, k.toe.v);
     } else idle(dt, 0.17, 8, ref, ref);
@@ -972,6 +973,8 @@ export function makeBody(floor, ladder = null) {
     wasWalk = walking;
     wasMode = knee ? 'lutut' : m.mode;
     wasDuck = duck;
+    hipY = P.thighR.y;
+    hipZ = P.thighR.z;
   }
   return body;
 }

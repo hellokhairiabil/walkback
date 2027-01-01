@@ -806,8 +806,15 @@ test('badan: ambil batu, tangan kanan nyampe ke batunya dari mana pun', () => {
       {},
       (t, S) => ({ hold: t > 0.3 && !S.got.length, yaw: R.bearing(-d - S.x, 0.1 - S.z) }),
       6,
-      (now, { S }) => {
-        if (S.take > 0.93) near = Math.min(near, Math.hypot(now.at.handR[0] + d, now.at.handR[1] - 0.29, now.at.handR[2] - 0.1));
+      (now, { S, man, body }) => {
+        if (S.take < 0.93) return;
+        near = Math.min(near, Math.hypot(now.at.handR[0] + d, now.at.handR[1] - 0.29, now.at.handR[2] - 0.1));
+        // pinggulnya di antara dua kaki, kalau nggak ya kejengkang
+        const z = (o) => (o.foot.x - man.x) * Math.sin(man.yaw * D) - (o.foot.z - man.z) * Math.cos(man.yaw * D);
+        assert.ok(
+          z(body.sides[1]) < body.P.hips.z - 0.2 && z(body.sides[0]) > body.P.hips.z + 0.15,
+          `dari ${d} m: berdirinya nggak seimbang`,
+        );
       },
     );
     lulus(`ambil dari ${d} m`, r);
