@@ -84,7 +84,7 @@ export function load() {
         o.castShadow = o.receiveShadow = o.name !== 'kaca';
         o.frustumCulled = true;
       });
-    models = { iss, cupola };
+    models = { iss, cupola, shell: iss.getObjectByName('cupola-luar') };
     inside.add(iss, cupola);
     starPoints(starU).then(
       (m) => stars.add(m),
@@ -119,6 +119,7 @@ const base = new T.Quaternion(),
   lastSun = new T.Vector3(),
   v = new T.Vector3(),
   q = new T.Quaternion();
+const indoors = () => now.spot.startsWith('cupola');
 export function set(o) {
   Object.assign(now, o);
   if (!spots) return;
@@ -128,7 +129,8 @@ export function set(o) {
     base.setFromRotationMatrix(m4);
     now.yaw = now.pitch = 0;
     now.fov = s.fov;
-    models.cupola.visible = now.spot === 'cupola';
+    models.cupola.visible = indoors();
+    if (models.shell) models.shell.visible = !indoors(); // dari dalam, kulit luarnya nutupin jendela
     lastSun.set(0, 0, 0);
   }
   if (o.hour) now.t = from = o.hour === 'senja' ? 0 : 30;
@@ -136,8 +138,8 @@ export function set(o) {
 }
 export function look(dx, dy) {
   const k = (2 * Math.tan((now.fov * D) / 2)) / H / D; // yang di tengah layar nempel di jari
-  now.yaw = now.spot === 'cupola' ? clamp(now.yaw - dx * k, -75, 75) : now.yaw - dx * k;
-  now.pitch = clamp(now.pitch + dy * k, now.spot === 'cupola' ? -60 : -85, now.spot === 'cupola' ? 70 : 85);
+  now.yaw = indoors() ? clamp(now.yaw - dx * k, -75, 75) : now.yaw - dx * k;
+  now.pitch = clamp(now.pitch + dy * k, indoors() ? -60 : -85, indoors() ? 70 : 85);
 }
 export const zoom = (k) => (now.fov = clamp(now.fov / k, 22, 75));
 
@@ -295,10 +297,12 @@ export function tick(dt) {
   sunlight.position.copy(cam.position).addScaledVector(sunS, 60);
   const day = smooth(-0.12, 0.3, high);
   glow.groundColor.setRGB(0.62, 0.74, 0.95);
-  glow.color.setRGB(0.02, 0.024, 0.03);
-  glow.intensity = 0.03 + 1.15 * day;
+  // di dalam ada lampu ruangan dari belakang. Pas malam diredupin, sama kayak yang dilakuin kru biar bisa lihat keluar
+  if (indoors()) glow.color.setRGB(0.8, 0.77, 0.72);
+  else glow.color.setRGB(0.02, 0.024, 0.03);
+  glow.intensity = (indoors() ? 0.1 : 0.03) + 1.15 * day;
   torch.position.copy(cam.position);
-  torch.intensity = (now.spot === 'cupola' ? 0.12 : 2.6) * smooth(0.3, 0.9, now.dark);
+  torch.intensity = (indoors() ? 0.12 : 2.6) * smooth(0.3, 0.9, now.dark);
   if (Math.abs(high - skyAt) > 0.06) reflect((skyAt = high));
   if (lastSun.angleTo(sunS) > 0.004) {
     lastSun.copy(sunS);
