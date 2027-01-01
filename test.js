@@ -583,6 +583,12 @@ test('shader: nggak pakai hitungan yang hasilnya nggak pasti', () => {
   }
 });
 
+test('Dekat Bumi: ukuran unduhan yang ditulis di layar cocok sama aslinya', () => {
+  const dir = new URL('./public/orbit/', import.meta.url),
+    mb = fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(new URL(f, dir)).size, 0) / 1e6,
+    said = +fs.readFileSync(new URL('./public/app.js', import.meta.url), 'utf8').match(/sekitar (\d+) MB/)[1];
+  assert.ok(Math.abs(mb - said) <= 0.7, `aslinya ${mb.toFixed(1)} MB, ditulis ${said} MB`);
+
 // ---------- badan astronot ----------
 const TANGGA = { x: 0.337, y: 0.47, z: -0.337, ux: Math.SQRT1_2, uz: -Math.SQRT1_2, up: 0.307, inn: 0.164, n: 8 };
 // jalanin aturan main sama badannya bareng, terus ukur telapak, lutut, siku, dan loncatan sendi. I(t, S): kendali, plus knee
