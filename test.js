@@ -590,6 +590,20 @@ test('Dekat Bumi: ukuran unduhan yang ditulis di layar cocok sama aslinya', () =
   assert.ok(Math.abs(mb - said) <= 0.7, `aslinya ${mb.toFixed(1)} MB, ditulis ${said} MB`);
 });
 
+test('ketajaman: turun di HP pelan, nggak turun cuma gara-gara browsernya ngerem layar', () => {
+  const drops = (...parts) => {
+    const p = R.pacer();
+    let n = 0;
+    for (const [gap, times] of parts) for (let i = 0; i < times; i++) n += p.step(gap);
+    return n;
+  };
+  assert.equal(drops([16.7, 600]), 0, 'lancar');
+  assert.ok(drops([45, 300]) >= 3, 'pelan dari awal');
+  assert.ok(drops([700, 60]) >= 1, 'pelan banget dari awal');
+  assert.ok(drops([16.7, 300], [45, 300]) >= 3, 'tadinya lancar, terus pelan');
+  assert.equal(drops([16.7, 300], [533, 100], [1017, 300], [16.7, 300]), 0, 'layarnya ketutupan');
+});
+
 // ---------- badan astronot ----------
 const TANGGA = { x: 0.337, y: 0.47, z: -0.337, ux: Math.SQRT1_2, uz: -Math.SQRT1_2, up: 0.307, inn: 0.164, n: 8 };
 // jalanin aturan main sama badannya bareng, terus ukur telapak, lutut, siku, dan loncatan sendi. I(t, S): kendali, plus knee

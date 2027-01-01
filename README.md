@@ -1,6 +1,6 @@
 # Walkback
 
-Versi: 0.5
+Versi: 0.5.1
 
 Lihat Bumi dari luar angkasa, dari dua tempat. Di Bulan, Bumi kelihatan seukuran aslinya. Di stasiun luar angkasa, Bumi menuhin jendela.
 

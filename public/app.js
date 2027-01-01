@@ -10,6 +10,7 @@ const { CFG: C, clamp, smooth, short } = R,
   STEP = 1 / 60;
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pace = R.pacer();
 const touchy = matchMedia('(pointer: coarse)').matches;
 const NAMES = ['dekat', 'tengah', 'jauh'];
 
@@ -344,6 +345,7 @@ function setSpot(s) {
 }
 async function setPlace(p) {
   where = p;
+  pace.reset();
   check('tujuan', p);
   document.body.dataset.tempat = p;
   $('santai').disabled = p === 'stasiun' && !St?.ready();
@@ -359,6 +361,7 @@ async function setPlace(p) {
     size();
     St.set({ hour, spot });
     if (where !== 'stasiun') return;
+    pace.reset();
     St.wake();
     setHour(hour);
     $('santai').disabled = false;
@@ -942,20 +945,14 @@ setPhase('judul');
 addEventListener('resize', size);
 document.body.classList.add('siap');
 
-let last = performance.now(),
-  slow = 0,
-  frames = 0;
+let last = performance.now();
 function loop(now) {
   const gap = now - last;
   last = now;
-  if (++frames > 20) {
-    slow = Math.max(0, slow + (gap > 30 ? 1 : -0.5)); // HP pelan: turunin ketajaman, jangan patah-patah
-    if (slow > 24 && where === 'stasiun') {
-      St.sharpen(0.8);
-      slow = 0;
-    } else if (slow > 24 && sharp > 1) {
+  if (pace.step(gap)) {
+    if (where === 'stasiun') St.sharpen(0.8);
+    else if (sharp > 1) {
       sharp = Math.max(1, sharp - 0.6);
-      slow = 0;
       size();
     }
   }

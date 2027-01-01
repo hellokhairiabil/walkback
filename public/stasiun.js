@@ -81,8 +81,9 @@ export function load() {
     for (const m of [iss, cupola])
       m.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = o.name !== 'kaca';
+        o.castShadow = o.receiveShadow = o.material.name !== 'kaca';
         o.frustumCulled = true;
+        if (m === cupola) o.material.side = T.DoubleSide; // tutup jendela bundar yang lagi kebuka itu cangkang, dari sini kelihatan dalamnya
       });
     models = { iss, cupola, shell: iss.getObjectByName('cupola-luar') };
     inside.add(iss, cupola);

@@ -483,3 +483,23 @@ export function where(S, p) {
   else text = `jauh di ${side(a)} Bumi`;
   return { dist, angle: a, text };
 }
+
+// HP pelan: turunin ketajaman, jangan patah-patah. Tapi kalau tadinya lancar terus mendadak cuma segambar per detik,
+// itu browsernya lagi ngerem layar yang ketutupan. Jangan ikut diturunin
+export function pacer() {
+  let slow = 0,
+    pace = 1e3, // jeda antar gambar belakangan ini, milidetik
+    n = 0;
+  return {
+    reset: () => ((slow = n = 0), (pace = 1e3)),
+    // gap: jeda ke gambar sebelumnya. true = waktunya turun satu tingkat
+    step(gap) {
+      if (++n <= 20 || (gap > 400 && pace < 60)) return false;
+      pace += (gap - pace) * 0.2;
+      slow = Math.max(0, slow + (gap > 30 ? 1 : -0.5));
+      if (slow <= 24) return false;
+      slow = 0;
+      return true;
+    },
+  };
+}
