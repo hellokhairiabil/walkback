@@ -588,6 +588,7 @@ test('Dekat Bumi: ukuran unduhan yang ditulis di layar cocok sama aslinya', () =
     mb = fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(new URL(f, dir)).size, 0) / 1e6,
     said = +fs.readFileSync(new URL('./public/app.js', import.meta.url), 'utf8').match(/sekitar (\d+) MB/)[1];
   assert.ok(Math.abs(mb - said) <= 0.7, `aslinya ${mb.toFixed(1)} MB, ditulis ${said} MB`);
+});
 
 // ---------- badan astronot ----------
 const TANGGA = { x: 0.337, y: 0.47, z: -0.337, ux: Math.SQRT1_2, uz: -Math.SQRT1_2, up: 0.307, inn: 0.164, n: 8 };
