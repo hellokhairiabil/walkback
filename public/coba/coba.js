@@ -9,15 +9,8 @@ import { newMan } from '../gerak.js';
 import * as St from './stasiun.js';
 import { pegas, tarik } from './pegas.js';
 
-// kalau ada yang salah di HP, tulis di layar biar bisa di-screenshot
-const rusak = (e) => {
-  document.getElementById('info').textContent = `Ada yang gagal: ${e?.message ?? e}`;
-  document.getElementById('tes').textContent = 'Gagal. Muat ulang halamannya';
-};
-addEventListener('error', (e) => rusak(e.error ?? e.message));
-addEventListener('unhandledrejection', (e) => rusak(e.reason));
+const { rusak } = window; // dipasang di index.html, biar kebaca juga kalau gagalnya sebelum file ini jalan
 document.getElementById('layar').addEventListener('webglcontextlost', () => rusak('kartu grafisnya nyerah (kehabisan memori)'));
-
 const $ = (id) => document.getElementById(id),
   D = Math.PI / 180,
   { clamp, smooth } = R,
