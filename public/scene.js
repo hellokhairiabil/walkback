@@ -2,6 +2,7 @@
 import * as T from './three.js';
 import { TIMES } from './langit.js';
 import { DEKAT, FOTO, globe, spot } from './teleskop.js';
+import { milkyDome, starPoints, starUniforms } from './bintang.js';
 import { AREA, LANDER, POLE, clamp, fbm, ground, hash, noise, plain, smooth } from './rules.js';
 
 const SUN = new T.Vector3(),
@@ -170,7 +171,7 @@ const lunarMat = (defines) => {
 
 // ---------- adegan ----------
 const canvas = document.getElementById('layar');
-const gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export const gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 gl.setClearColor(0x000000, 1);
 gl.autoClear = false;
 gl.info.autoReset = false;
@@ -706,7 +707,7 @@ const glow = (() => {
       vertexShader: `attribute float on; uniform float uPx; varying float vOn;
         void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; vOn = on; gl_PointSize = uPx * (22.0 + 160.0 / max(-p.z, 4.0)); }`,
       fragmentShader: `varying float vOn; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
-        float v = (exp(-r * r * 26.0) * 1.3 + exp(-r * r * 5.0) * 0.42) * vOn * smoothstep(1.0, 0.75, r); gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * v + vec3(0.5, 0.5, 0.45) * exp(-r * r * 60.0) * vOn, 1.0); }`,
+        float v = (exp(-r * r * 26.0) * 1.3 + exp(-r * r * 5.0) * 0.42) * vOn * (1.0 - smoothstep(0.75, 1.0, r)); gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * v + vec3(0.5, 0.5, 0.45) * exp(-r * r * 60.0) * vOn, 1.0); }`,
     }),
   );
   m.frustumCulled = false;
@@ -931,99 +932,27 @@ const ghostMoon = new T.Group();
 }
 
 // ---------- bintang: selalu ada di tempat aslinya, yang berubah mata kamu ----------
-// uLimit: bintang paling redup yang lagi kelihatan (magnitudo, makin gede makin redup). uGlow: terangnya Bima Sakti.
-// Bima Sakti: ESA/Gaia/DPAC, CC BY-SA 3.0 IGO. Bintang: katalog Hipparcos, 8 byte per bintang (arah x y z, terang, warna).
-const starU = { uMap: { value: null }, uGlow: { value: 0 }, uLimit: { value: 0 }, uPx: { value: 1 } };
+const starU = starUniforms();
 const stars = new T.Group(),
   milky = new T.Group();
 stars.matrixAutoUpdate = false;
 sky.add(milky, stars);
-const show = (parent, m, order) => {
-  m.frustumCulled = false;
-  m.renderOrder = order;
-  parent.add(m);
-};
 let asked = false;
 function loadStars() {
   if (asked) return;
   asked = true;
-  fetch('./bintang.bin')
-    .then((r) => r.arrayBuffer())
-    .then((buf) => {
-      const v = new DataView(buf),
-        n = buf.byteLength / 8,
-        pos = new Float32Array(n * 3),
-        star = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) {
-        for (let k = 0; k < 3; k++) pos[i * 3 + k] = (v.getInt16(i * 8 + k * 2, true) / 32767) * 2000;
-        star[i * 2] = v.getUint8(i * 8 + 6) / 25 - 2;
-        star[i * 2 + 1] = v.getUint8(i * 8 + 7) / 100 - 0.5;
-      }
-      const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.BufferAttribute(pos, 3));
-      g.setAttribute('star', new T.BufferAttribute(star, 2));
-      show(
-        stars,
-        new T.Points(
-          g,
-          new T.ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            blending: T.AdditiveBlending,
-            uniforms: starU,
-            // warna cuma kebaca di bintang yang terang, yang redup kelihatan putih. Mata emang gitu
-            vertexShader: `attribute vec2 star; uniform float uPx, uLimit; varying vec3 vC;
-            void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-              float f = pow(10.0, -0.4 * star.x), b = star.y, seen = 1.0 - smoothstep(uLimit - 1.1, uLimit + 0.5, star.x);
-              if (seen <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-              gl_PointSize = uPx * (1.5 + 5.0 * pow(f, 0.3));
-              vec3 c = b < 0.4 ? mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.98, 0.95), (b + 0.4) / 0.8) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.7, 0.42), clamp((b - 0.4) / 1.4, 0.0, 1.0));
-              vC = mix(c, vec3(0.94, 0.97, 1.0), smoothstep(2.0, 4.5, star.x)) * seen * min(2.6 * pow(f, 0.42), 1.7); }`,
-            fragmentShader: `varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
-              gl_FragColor = vec4(vC * (exp(-r * r * 9.0) + 0.12 * exp(-r * r * 2.5)) * smoothstep(1.0, 0.7, r), 1.0);
-              #include <colorspace_fragment>
-            }`,
-          }),
-        ),
-        -1,
-      );
-    })
-    .catch(() => {}); // internet putus: langitnya hitam polos, gamenya tetap jalan
+  starPoints(starU).then(
+    (m) => stars.add(m),
+    () => {}, // internet putus: langitnya hitam polos, gamenya tetap jalan
+  );
 }
 function loadMilky() {
   if (milky.asked) return;
   milky.asked = true;
-  new T.TextureLoader().load('./bima-sakti.webp', (t) => {
-    Object.assign(t, {
-      colorSpace: T.SRGBColorSpace,
-      wrapS: T.RepeatWrapping,
-      minFilter: T.LinearFilter,
-      generateMipmaps: false,
-    });
-    starU.uMap.value = t;
-    show(
-      milky,
-      new T.Mesh(
-        new T.SphereGeometry(2500, 48, 24),
-        new T.ShaderMaterial({
-          side: T.BackSide,
-          depthWrite: false,
-          uniforms: starU,
-          vertexShader:
-            'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          // di gelap, mata hampir nggak bisa lihat warna
-          fragmentShader: `varying vec3 vD; uniform sampler2D uMap; uniform float uGlow; void main() { vec3 d = normalize(vD);
-          vec3 c = texture2D(uMap, vec2(fract(atan(d.x, -d.z) / 6.2831853), (degrees(asin(d.y)) + 8.0) / 98.0)).rgb;
-          c = mix(vec3(0.9, 0.96, 1.05) * dot(c, vec3(0.3, 0.5, 0.2)), c, 0.3);
-          gl_FragColor = vec4(c * uGlow, 1.0);
-          #include <colorspace_fragment>
-          gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 200.0;
-        }`,
-        }),
-      ),
-      -2,
-    );
-  });
+  milkyDome(starU).then(
+    (m) => milky.add(m),
+    () => {},
+  );
 }
 // matanya ada di bayangan modul? Ditarik garis dari mata ke Matahari
 let shade = 0;
@@ -1345,5 +1274,6 @@ export const setFlat = (on) => {
   earth.halo.visible = !on;
   earth.glow.visible = !on && night;
 };
+export const wake = () => (dirty = true); // habis dari stasiun, bayangannya digambar ulang
 export const stats = () => ({ triangles: gl.info.render.triangles, calls: gl.info.render.calls });
 setTime('siang');

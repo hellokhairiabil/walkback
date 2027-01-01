@@ -74,6 +74,8 @@ button:focus-visible {
   pointer-events: auto;
 }
 
+[data-tempat='stasiun'] .di-bulan,
+[data-tempat='bulan'] .di-stasiun,
 [data-mode='santai'] .mode-oksigen,
 [data-mode='oksigen'] .mode-santai,
 [data-mode='santai'] #oksigen {
@@ -512,6 +514,14 @@ nav button:active,
   max-width: 412px;
   margin: 0 auto;
 }
+/* di belakangnya bisa awan putih, jadi tulisannya dikasih gelap dikit */
+[data-tempat='stasiun'] #judul .langit::before {
+  content: '';
+  position: absolute;
+  inset: -56px -40px -44px -64px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.36) 55%, transparent);
+}
 .kartu {
   position: absolute;
   left: 12px;
@@ -582,6 +592,9 @@ h2 {
   padding: 4px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.09);
+}
+.pilih.tiga {
+  grid-template-columns: 1fr 1fr 1fr;
 }
 .pilih button {
   height: 48px;

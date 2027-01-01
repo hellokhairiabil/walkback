@@ -1,13 +1,13 @@
-"""Tes Walkback di browser beneran. Pakai: python3 e2e.py [folder buat screenshot]
+"""Tes Walkback di browser beneran. Pakai: python3 e2e.py [folder buat screenshot] [bagian yang mau dites]
 
-Loop gambarnya dimatiin lewat window.__uji, jadi waktunya dijalanin sendiri dan hasilnya selalu sama.
+Tanpa nama bagian, semuanya dites. Loop gambarnya dimatiin lewat window.__uji, jadi waktunya dijalanin sendiri dan hasilnya selalu sama.
 """
 import functools, http.server, io, math, pathlib, sys, threading
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
 PUBLIC = pathlib.Path(__file__).parent / 'public'
-OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BAGIAN = {}
 LAYAR = {'hp kecil': (360, 640), 'hp biasa': (390, 760), 'hp tinggi': (412, 915), 'hp miring': (844, 390), 'laptop': (1280, 720)}
 BIASA = LAYAR['hp biasa']
 LEBAR = {'siang': 1.954, 'malam': 2.048}  # derajat. Lebar Bumi dari Mare Crisium, 17 Agustus 2045 jam 15.30 WIB dan 15 Juni 2026 jam 11.07 WIB
@@ -96,10 +96,11 @@ def lebar_bumi(page, fokus):
     return 2 * math.sqrt(n / math.pi) / dpr
 
 
-with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+def bagian(f): BAGIAN[f.__name__] = f; return f
 
-    # ---------- semua ukuran layar ----------
+# ---------- semua ukuran layar ----------
+@bagian
+def layar():
     for nama, ukuran in LAYAR.items():
         page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran
         for mode in ('santai', 'oksigen'):
@@ -119,7 +120,9 @@ with sync_playwright() as p:
         cek_lebar(page, nama, 'siang', ukuran)
         cek(f'{nama}: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
 
-    # ---------- santai: malam, jeda, ganti ke siang ----------
+# ---------- santai: malam, jeda, ganti ke siang ----------
+@bagian
+def santai_malam():
     for nama in ('hp biasa', 'hp miring', 'laptop'):
         ukuran = LAYAR[nama]; page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; page.wait_for_load_state('networkidle')
         cek(f'{nama}, santai: kredit langit kelihatan', 'ESA/Gaia/DPAC' in teks(page, '.kredit')); santai(page); taruh(page, x=-30, z=-4, far=40); page.evaluate('U.look({ free: 1 })'); jalan(page, 4)
@@ -143,7 +146,9 @@ with sync_playwright() as p:
     jari(page, 4, 'down', 195, 586, '#tugas'); jalan(page, 3.8); cek('Santai: naik tangga balik ke judul', fase(page) == 'judul' and page.evaluate("document.body.dataset.waktu || document.body.dataset.mode") == 'santai')
     page.locator('#tantangan').click(); siang = page.evaluate('U.G.EARTH_DEG'); page.locator('#balik').click(); cek('Tantangan selalu siang, balik lagi ke malam', siang == LEBAR['siang'] and page.evaluate('U.G.EARTH_DEG') == LEBAR['malam']); page.context.close()
 
-    # ---------- teleskop ----------
+# ---------- teleskop ----------
+@bagian
+def teleskop():
     def buka_lensa(page, tunggu=2):
         page.locator('#teleskop').click(); jalan(page, 1); page.wait_for_function(f'U.lens().sharpness >= {tunggu}', timeout=30000); jalan(page, 0.5)
     for nama in ('hp kecil', 'hp biasa', 'hp miring', 'laptop'):
@@ -174,7 +179,70 @@ with sync_playwright() as p:
     cek('Foto dekat gagal dimuat: dikasih tau, Bumi utuhnya tetap ada', teks(page, '#kali') == '22 kali', teks(page, '#kali')); page.unroute('**/indonesia.webp'); page.locator('#tutup').click(); jalan(page, 1); buka_lensa(page); cek('Foto dekat dicoba lagi pas dibuka lagi', page.evaluate('U.lens().sharpness') == 2); page.context.close()
     page = buka(); jalan(page, 0.7); page.locator('#tantangan').click(); page.locator('#mulai').click(); jalan(page, 1.3); page.evaluate('U.go()'); jalan(page, 0.5); cek('Tantangan oksigen: nggak ada teleskop', not page.locator('#teleskop').is_visible()); page.context.close()
 
-    # ---------- gerak pakai jempol ----------
+# ---------- stasiun luar angkasa ----------
+@bagian
+def stasiun():
+    St = lambda page, js: page.evaluate(f'U.St().{js}')
+    maju = lambda page, detik: jalan(page, detik, 0.1)
+    def siap(page):
+        jalan(page, 0.7); page.locator('#judul [data-tujuan=stasiun]').click(); page.wait_for_function("U.St() && U.St().ready() && !document.getElementById('santai').disabled", timeout=60000); maju(page, 2)
+    def masuk(page, jam='siang'):
+        siap(page); page.locator(f'#judul [data-jam={jam}]').click(); page.locator('#santai').click(); maju(page, 2)
+    def lihat(page, t, tempat=None):
+        """Dari luar stasiun, lurus lihat ke satu tempat di Bumi (kosong: pas di bawah). Hasilnya gambar layar yang hitam putih."""
+        page.evaluate("([t, p]) => { const s = U.St(); s.set({ spot: 'luar' }); s.now.t = t; s.now.fov = 60; s.tick(0); s.aim(...(p || s.below())) }", [t, tempat]); maju(page, 0.1); page.evaluate('() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))'); return Image.open(io.BytesIO(page.screenshot())).convert('L')
+    rata = lambda im, k: (lambda q: sum(q) / len(q))(im.crop([int(v) for v in k]).tobytes())
+    for nama, ukuran in LAYAR.items():
+        page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; siap(page); judul, kartu = isi(page, '#judul .langit'), kotak(page, '#judul .kartu.mode-santai')
+        cek(f'{nama}, stasiun: judul dan kartu muat, tulisan tombolnya nggak kepotong', not tabrak(judul, kartu) and judul[1] >= 0 and kartu[1] >= 0 and kartu[3] <= h and page.evaluate("[...document.querySelectorAll('#judul .kartu.mode-santai button')].filter((q) => q.offsetWidth).every((q) => q.scrollWidth <= q.clientWidth)")); simpan(page, nama + ' s1 judul')
+        page.locator('#santai').click(); maju(page, 2); K = {'jeda': kotak(page, '#menu'), 'pindah': kotak(page, '#pindah')}
+        cek(f'{nama}, stasiun: cuma ada tombol Jeda dan Keluar, muat dan gampang dipencet', all(k[2] - k[0] >= 44 and k[3] - k[1] >= 44 and k[0] >= 0 and k[1] >= 0 and k[2] <= w and k[3] <= h for k in K.values()) and not tabrak(*K.values()) and not any(page.locator(q).is_visible() for q in ('#fokus', '#lompat', '#teleskop', '#oksigen', '#tugas')) and teks(page, '#radio') == '' and not page.locator('#tanda.ada').count())
+        page.evaluate("document.getElementById('petunjuk').classList.remove('ada')"); simpan(page, nama + ' s2 cupola'); beban = page.evaluate('U.G.stats()'); page.locator('#pindah').click(); maju(page, 1); luar = page.evaluate('U.G.stats()'); simpan(page, nama + ' s3 luar')
+        cek(f'{nama}, stasiun: beban gambar wajar', max(beban['triangles'], luar['triangles']) < KIRA_KIRA_BEBAN and max(beban['calls'], luar['calls']) < 180, f"dalam {beban['triangles']} segitiga dan {beban['calls']} panggilan, luar {luar['triangles']} dan {luar['calls']}")
+        cek(f'{nama}, stasiun: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    page = buka(dpr=2); masuk(page); w, h = BIASA
+    # awannya jatuh di tempat yang bener: terang di layar dibandingin sama peta awan di lintang bujur yang sama
+    im = lihat(page, 170); awan = Image.open(PUBLIC / 'orbit/dekat-awan.webp').convert('L'); la0, lo0 = St(page, 'below()'); titik = [(la0 + 0.09 * a, lo0 + 0.09 * c) for a in range(-14, 15) for c in range(-9, 10)]
+    pos = page.evaluate('(t) => t.map((q) => U.St().onScreen(...q))', titik)
+    def cocok(gx, gy):
+        A, B_ = [], []
+        for (la, lo), (px, py, ada) in zip(titik, pos):
+            if ada and 20 < px < w - 20 and 90 < py < h - 170: A.append(rata(im, [2 * (px + gx) - 3, 2 * (py + gy) - 3, 2 * (px + gx) + 3, 2 * (py + gy) + 3])); B_.append(awan.getpixel((int((lo - 103) / 22 * awan.width), int((8 - la) / 22 * awan.height))))
+        ma, mb = sum(A) / len(A), sum(B_) / len(B_); return sum((p - ma) * (q - mb) for p, q in zip(A, B_)) / math.sqrt(sum((p - ma) ** 2 for p in A) * sum((q - mb) ** 2 for q in B_)), len(A)
+    (pas, n), meleset = cocok(0, 0), max(cocok(gx, gy)[0] for gx, gy in ((25, 0), (-25, 0), (0, 25), (0, -25))); cek('Stasiun: awan ada di lintang bujur yang bener', n > 150 and pas > 0.6 and pas > meleset + 0.2, f'kecocokan {pas:.2f}, digeser 25 px paling tinggi {meleset:.2f}, {n} titik')
+    a, c = St(page, 'below()'), None; maju(page, 10); c = St(page, 'below()'); laju = math.hypot((c[0] - a[0]) * 111.2, (c[1] - a[1]) * 110.5) / 10; cek('Stasiun: jalan 6,9 km per detik ke timur laut', 6.7 < laju < 7.1 and c[0] > a[0] and c[1] > a[1], f'{laju:.2f} km/detik')
+    page.evaluate("U.St().set({ spot: 'cupola' })"); maju(page, 0.1); la, lo = St(page, 'below()'); St(page, f'aim({la}, {lo})'); maju(page, 0.1); a = St(page, f'onScreen({la}, {lo})'); page.evaluate('U.St().now.t -= 0.1'); jari(page, 1, 'down', 200, 380); jari(page, 1, 'move', 240, 380); maju(page, 0.1); c = St(page, f'onScreen({la}, {lo})'); jari(page, 1, 'up')
+    cek('Stasiun: digeser, Bumi-nya ikut jari', abs(c[0] - a[0] - 40) < 2.5, f'{c[0] - a[0]:.0f} px dari 40')
+    fov = St(page, 'now.fov'); jari(page, 1, 'down', 150, 300); jari(page, 2, 'down', 250, 300); jari(page, 2, 'move', 350, 300); maju(page, 0.1); dekat = St(page, 'now.fov'); jari(page, 2, 'move', 900, 300); mentok = St(page, 'now.fov'); jari(page, 1, 'up'); jari(page, 2, 'up'); cek('Stasiun: cubit buat deketin, ada batasnya', abs(dekat - fov / 2) < 1 and mentok >= 22, f'{fov:.0f}, {dekat:.0f}, {mentok:.0f} derajat')
+    page.locator('#pindah').click(); maju(page, 0.2); luar = St(page, 'now.spot'), teks(page, '#pindah'); page.locator('#pindah').click(); maju(page, 0.2); cek('Stasiun: Keluar dan Masuk', luar == ('luar', 'Masuk') and St(page, 'now.spot') == 'cupola' and teks(page, '#pindah') == 'Keluar')
+    page.locator('#menu').click(); t = St(page, 'now.t'); maju(page, 3); beku = St(page, 'now.t') == t; page.locator('#jeda [data-jam=malam]').click(); page.locator('#lanjut').click(); maju(page, 0.5); cek('Stasiun: jeda, ganti jam, lanjut', beku and fase(page) == 'main' and St(page, 'now.hour') == 'malam' and St(page, 'now.sunUp') < -20, f"Matahari {St(page, 'now.sunUp'):.0f} derajat")
+    page.evaluate('U.St().now.t = 361'); maju(page, 1); gelap = St(page, 'now.fade'); maju(page, 3); cek('Stasiun: habis satu lewatan, gelap sebentar terus balik ke awal', gelap < 0.8 and St(page, 'now.t') < 5 and St(page, 'now.fade') > 0.9, f"{gelap:.2f}, lalu {St(page, 'now.fade'):.2f}")
+    page.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }"); cek('Stasiun: pindah app, jeda sendiri', fase(page) == 'jeda'); maju(page, 0.5); page.locator('#keluar').click(); maju(page, 0.5); cek('Stasiun: Ke awal, pilihannya tetap di stasiun', fase(page) == 'judul' and page.evaluate('document.body.dataset.tempat') == 'stasiun')
+    page.locator('#judul [data-tujuan=bulan]').click(); jalan(page, 0.7); page.locator('#santai').click(); jalan(page, 1.3); page.evaluate('U.go()'); jalan(page, 1); cek_lebar(page, 'Balik ke Bulan', 'malam', BIASA); cek('Balik ke Bulan: tombolnya balik lagi', page.locator('#lompat').is_visible() and page.locator('#teleskop').is_visible() and not page.locator('#pindah').is_visible())
+    cek('Stasiun: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    # siang, senja, malam
+    KOTA = {'Semarang': (-6.97, 110.42), 'Jakarta': (-6.2, 106.85), 'Surabaya': (-7.25, 112.75)}; terang, kilat = {}, {}; page = buka(dpr=2); masuk(page)
+    for jam in ('siang', 'senja', 'malam'):
+        page.evaluate(f"U.St().set({{ hour: '{jam}' }})"); terang[jam] = rata(lihat(page, 95), (40, 180, 740, 1150)); simpan(page, 'stasiun bawah ' + jam)
+        kilat[jam] = sum(page.evaluate("() => { const n = []; for (let i = 0; i < 300; i++) { T += 100; U.tick(0.1, T, false); n.push(U.St().now.flash > 0.2); } return n; }"))
+    cek('Stasiun: siang terang, senja dan malam gelap', min(terang['siang'] / max(1, terang[q]) for q in ('senja', 'malam')) > 2, ', '.join(f'{k} {v:.0f}' for k, v in terang.items())); cek('Stasiun: petir cuma pas gelap', kilat['siang'] == 0 and kilat['malam'] > 5, f'{kilat}')
+    nyala = {}
+    for nama, tempat in KOTA.items():
+        im = lihat(page, 95, tempat); x, y, _ = St(page, f'onScreen({tempat[0]}, {tempat[1]})'); nyala[nama] = max(im.crop([int(v) for v in (2 * x - 24, 2 * y - 24, 2 * x + 24, 2 * y + 24)]).tobytes()); simpan(page, 'stasiun malam ' + nama)
+    cek('Stasiun: malam, lampu kotanya nyala di tempat yang bener', all(v > 120 for v in nyala.values()), f'{nyala}')
+    cek('Siang, senja, malam: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    page = buka(); page.route('**/orbit/iss.glb', lambda r: r.abort()); jalan(page, 0.7); page.locator('#judul [data-tujuan=stasiun]').click(); page.wait_for_function("document.getElementById('tanggal').textContent.startsWith('Gagal dimuat')", timeout=60000); mati = page.locator('#santai').is_disabled()
+    page.locator('#judul [data-tujuan=bulan]').click(); hidup = not page.locator('#santai').is_disabled(); page.unroute('**/orbit/iss.glb'); siap(page); cek('Stasiun gagal dimuat: dikasih tau, Bulan tetap bisa, terus bisa dicoba lagi', mati and hidup and page.evaluate('U.St().ready()')); page.context.close()
+    page = buka(); jalan(page, 0.7); page.locator('#judul [data-tujuan=stasiun]').click(); page.locator('#judul [data-tujuan=bulan]').click(); page.wait_for_function('U.St() && U.St().ready()', timeout=60000); jalan(page, 0.5); cek('Berubah pikiran pas lagi dimuat: tetap di Bulan', page.evaluate('document.body.dataset.tempat') == 'bulan' and 'Bumi' in teks(page, '#tanggal') and 'MB' not in teks(page, '#tanggal') and not page.salah); page.context.close()
+    page = buka(reduced_motion='reduce'); masuk(page); a = St(page, 'eye()'); maju(page, 3); cek('Kurangi gerakan: di stasiun kameranya diem', a == St(page, 'eye()')); page.context.close()
+    page = buka(LAYAR['laptop']); masuk(page); page.keyboard.down('ArrowRight'); maju(page, 0.5); page.keyboard.up('ArrowRight'); a = St(page, 'now.yaw'); page.keyboard.press('Escape'); cek('Laptop di stasiun: panah buat nengok, Esc buat jeda', a > 5 and fase(page) == 'jeda', f'{a:.0f} derajat'); page.context.close()
+
+# ---------- gerak pakai jempol ----------
+@bagian
+def gerak():
     page = buka(); mulai(page)
     jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 572); jalan(page, 3); v = S(page)['v']; cek('Stik setengah: jalan 1 m/detik', 0.85 < v < 1.05, f'{v:.2f}')
     jari(page, 1, 'move', 140, 500); jalan(page, 3); s = S(page); cek('Stik mentok: lari 2 m/detik ke barat', 1.9 < s['v'] < 2.05 and s['x'] < -5, f"{s['v']:.2f}, x {s['x']:.0f}")
@@ -194,7 +262,9 @@ with sync_playwright() as p:
     cek('Lompat: 0,42 meter, melayang 1,45 detik', abs(tinggi - 0.42) < 0.04 and abs(lama / 60 - 1.45) < 0.12, f'{tinggi:.2f} m, {lama / 60:.2f} detik')
     cek('Gerak: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
 
-    # ---------- satu ronde sampai pulang ----------
+# ---------- satu ronde sampai pulang ----------
+@bagian
+def ronde():
     page = buka(); mulai(page)
     page.evaluate('() => { const k = U.S().map.craters[1], d = Math.hypot(k.spot.x, k.spot.z), u = 1 - 1.5 / d; U.put({ x: k.spot.x * u, z: k.spot.z * u, far: 85, o2: 70 }); U.look({ yaw: 285, pitch: 0, free: 1 }); }'); jalan(page, 1.5)
     x, y, ada = page.evaluate('() => { const k = U.S().map.craters[1].spot; return U.G.worldPoint(k.x, U.R.ground(U.S().map, k.x, k.z), k.z); }'); tugas = kotak(page, '#tugas')
@@ -218,7 +288,9 @@ with sync_playwright() as p:
     jalan(page, 1.5); cek('Gagal: ada sebabnya, nilai nol, rekor tetap 4', teks(page, '#akhir') == 'Nggak sempet pulang.' and 'jatuh 3 kali' in teks(page, '#sebab') and teks(page, '#rincian').split()[:4] == ['Nilai', '0', 'Terbaik', '4'], teks(page, '#sebab'))
     cek('Satu ronde: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
 
-    # ---------- jatuh, jeda, laptop, kurangi gerakan ----------
+# ---------- jatuh, jeda, laptop, kurangi gerakan ----------
+@bagian
+def jatuh():
     SANDUNG = '() => { const o = U.S().map.rocks.filter((q) => q.x < -20 && q.x > -90 && Math.abs(q.z) < 40)[3]; U.put({ x: o.x + 1.2, z: o.z, vx: -2, vz: 0, o2: 80 }); U.look({ yaw: 270, pitch: -9, free: 1 }); }'
     for tenang in (False, True):
         page = buka(**({'reduced_motion': 'reduce'} if tenang else {})); mulai(page); page.evaluate(SANDUNG); jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 500); rendah = 9; miring = 0
@@ -235,7 +307,9 @@ with sync_playwright() as p:
     page = buka(LAYAR['laptop']); mulai(page); page.keyboard.down('w'); jalan(page, 2.5); a = S(page)['v']; page.keyboard.down('Shift'); jalan(page, 2.5); s = S(page)['v']; page.keyboard.up('w'); page.keyboard.up('Shift'); yaw = info(page)['yaw']; page.keyboard.down('d'); jalan(page, 0.5); page.keyboard.up('d')
     cek('Laptop: W jalan, Shift lari, D belok', 0.9 < a < 1.05 and s > 1.85 and info(page)['yaw'] - yaw > 30, f'{a:.2f}, {s:.2f}'); jalan(page, 2.5); page.keyboard.press('Space'); jalan(page, 0.5); cek('Laptop: spasi lompat', page.evaluate('U.S().air')); page.context.close()
 
-    # ---------- pesan pas gagal dimuat ----------
+# ---------- pesan pas gagal dimuat ----------
+@bagian
+def pesan_gagal():
     pesan = lambda page: page.locator('#tunggu').inner_text()
     page = buka(hook=False, init='HTMLCanvasElement.prototype.getContext = ((f) => function (t, ...a) { return /webgl/.test(t) ? null : f.call(this, t, ...a); })(HTMLCanvasElement.prototype.getContext)')
     page.wait_for_function('document.getElementById("tunggu").textContent.includes("3D")', timeout=60000); tepi = isi(page, '#tunggu')
@@ -245,11 +319,20 @@ with sync_playwright() as p:
     cek('Font gagal, sisanya masih dimuat: tetap bilang lagi nyiapin', pesan(page) == 'Nyiapin Bulan…', pesan(page))
     tahan[0].abort(); page.wait_for_timeout(500); cek('Internet putus pas dimuat: disuruh cek internet', pesan(page).startswith('Gagal dimuat.'), pesan(page)); page.context.close()
 
-    # ---------- tanpa alat tes, loop asli, jari asli ----------
+# ---------- tanpa alat tes, loop asli, jari asli ----------
+@bagian
+def loop_asli():
     page = buka((300, 560), 3, hook=False); page.wait_for_selector('body.siap', timeout=60000); page.wait_for_timeout(1500); page.locator('#tantangan').tap(); page.locator('#mulai').tap(); page.wait_for_function("document.body.dataset.fase === 'main'", timeout=60000)
     cdp = page.context.new_cdp_session(page); cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 110, 'y': 460}]}); cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 110, 'y': 390}]})
     page.wait_for_function("parseInt(document.getElementById('persen').textContent) < 97", timeout=60000); ada = page.locator('#stik.ada').count(); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); page.wait_for_timeout(300)
     lebar = page.evaluate("document.getElementById('layar').width"); cek('Loop asli: stik ikut jari, oksigen jalan, nggak ada error', ada and page.locator('#stik.ada').count() == 0 and not page.salah, '; '.join(page.salah)[:200])
-    cek('Mesin pelan: ketajaman turun sendiri', lebar < 300 * 2.5, f'{lebar} px dari {300 * 2.5:.0f}'); page.context.close(); b.close()
+    cek('Mesin pelan: ketajaman turun sendiri', lebar < 300 * 2.5, f'{lebar} px dari {300 * 2.5:.0f}'); page.context.close()
+
+pilih = [a for a in sys.argv[1:] if a in BAGIAN]; folder = [a for a in sys.argv[1:] if a not in BAGIAN]; OUT = pathlib.Path(folder[0]) if folder else None
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    for nama, f in BAGIAN.items():
+        if not pilih or nama in pilih: f()
+    b.close()
 
 print(f'\n{len(gagal)} gagal: ' + ', '.join(gagal) if gagal else '\nSemua lolos'); sys.exit(bool(gagal))

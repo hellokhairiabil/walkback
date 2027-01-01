@@ -13,8 +13,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./style.css" />
   </head>
-  <body data-fase="muat" data-mode="santai">
-    <canvas id="layar" aria-label="Pemandangan dari permukaan Bulan"></canvas>
+  <body data-fase="muat" data-mode="santai" data-tempat="bulan">
+    <canvas id="layar" aria-label="Pemandangan"></canvas>
     <div id="helm" aria-hidden="true"></div>
 
     <section id="oksigen" class="main" aria-label="Oksigen">
@@ -50,9 +50,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" /></svg>
     </button>
     <nav class="main">
-      <button id="teleskop" class="mode-santai"><span>Teleskop</span></button>
-      <button id="fokus" aria-pressed="false"><span>Fokus</span></button>
-      <button id="lompat"><span>Lompat</span></button>
+      <button id="teleskop" class="mode-santai di-bulan"><span>Teleskop</span></button>
+      <button id="fokus" class="di-bulan" aria-pressed="false"><span>Fokus</span></button>
+      <button id="lompat" class="di-bulan"><span>Lompat</span></button>
+      <button id="pindah" class="di-stasiun"><span>Keluar</span></button>
     </nav>
     <button id="tugas" hidden>
       <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -75,19 +76,30 @@
     <section id="judul" class="panel">
       <div class="langit">
         <h1>Walkback</h1>
-        <p class="mode-santai">Kamu lagi di Bulan. Bumi di depanmu seukuran aslinya.</p>
+        <p class="mode-santai di-bulan">Kamu lagi di Bulan. Bumi di depanmu seukuran aslinya.</p>
+        <p class="di-stasiun">Kamu melayang di stasiun luar angkasa, 408&nbsp;km di atas Indonesia.</p>
         <p class="mode-oksigen">Ambil batu sejauh yang kamu berani, terus pulang sebelum oksigen habis.</p>
       </div>
       <div class="kartu mode-santai">
-        <div class="pilih" role="radiogroup" aria-label="Matahari di Bulan">
+        <div class="pilih" role="radiogroup" aria-label="Tempat">
+          <button role="radio" data-tujuan="bulan" aria-checked="true">Di Bulan</button>
+          <button role="radio" data-tujuan="stasiun" aria-checked="false">Dekat Bumi</button>
+        </div>
+        <div class="pilih di-bulan" role="radiogroup" aria-label="Matahari di Bulan">
           <button role="radio" data-waktu="malam" aria-checked="true">Matahari tenggelam</button>
           <button role="radio" data-waktu="siang" aria-checked="false">Ada Matahari</button>
         </div>
+        <div class="pilih tiga di-stasiun" role="radiogroup" aria-label="Jam di Indonesia">
+          <button role="radio" data-jam="siang" aria-checked="true">Siang</button>
+          <button role="radio" data-jam="senja" aria-checked="false">Senja</button>
+          <button role="radio" data-jam="malam" aria-checked="false">Malam</button>
+        </div>
         <p id="tanggal"></p>
-        <button id="santai" class="besar">Jalan-jalan</button>
-        <button id="tantangan" class="tipis">Tantangan oksigen</button>
+        <button id="santai" class="besar">Mulai</button>
+        <button id="tantangan" class="tipis di-bulan">Tantangan oksigen</button>
         <p class="kredit">
-          Langit: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/">CC BY-SA 3.0 IGO</a>. Bumi: NASA.
+          Langit: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/">CC BY-SA 3.0 IGO</a>. Bumi dan
+          stasiun: NASA.
         </p>
       </div>
       <div class="kartu mode-oksigen">
@@ -99,9 +111,14 @@
     <section id="jeda" class="panel">
       <div class="langit"><h2>Jeda</h2></div>
       <div class="kartu">
-        <div class="pilih mode-santai" role="radiogroup" aria-label="Matahari di Bulan">
+        <div class="pilih mode-santai di-bulan" role="radiogroup" aria-label="Matahari di Bulan">
           <button role="radio" data-waktu="malam" aria-checked="true">Matahari tenggelam</button>
           <button role="radio" data-waktu="siang" aria-checked="false">Ada Matahari</button>
+        </div>
+        <div class="pilih tiga di-stasiun" role="radiogroup" aria-label="Jam di Indonesia">
+          <button role="radio" data-jam="siang" aria-checked="true">Siang</button>
+          <button role="radio" data-jam="senja" aria-checked="false">Senja</button>
+          <button role="radio" data-jam="malam" aria-checked="false">Malam</button>
         </div>
         <button id="lanjut" class="besar">Lanjut</button>
         <button id="keluar" class="tipis">Ke awal</button>
