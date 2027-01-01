@@ -253,7 +253,7 @@ export function tick(dt) {
   U.uMoon.value.setFromMatrixColumn(frame, 0).multiplyScalar(0.7).add(up).normalize();
   U.uTan.value.set(k * cam.aspect, k);
   U.uPix.value = (2 * k) / small.height;
-  U.uEv.value = 1 + 0.95 * smooth(0.14, -0.06, high); // makin gelap, matanya makin peka
+  U.uEv.value = 1 + 0.95 * smooth(0.2, -0.04, high); // makin gelap, matanya makin peka
   U.uNight.value = now.dark;
   U.uLamp.value = smooth(0.07, -0.09, high); // lampu kota udah kelihatan dari senja
   if (now.dark > 0.2 && clock > nextFlash) {
@@ -292,7 +292,7 @@ export function tick(dt) {
   const low = sunS.y < 0 ? (R + ALT) * Math.sqrt(1 - sunS.y * sunS.y) - R : 999,
     [r1, g1, b1] = low > 120 ? [1, 1, 1] : through(low);
   sunlight.color.setRGB(r1, g1, b1);
-  sunlight.intensity = 3.4;
+  sunlight.intensity = 2.8;
   sunlight.target.position.copy(cam.position);
   sunlight.position.copy(cam.position).addScaledVector(sunS, 60);
   const day = smooth(-0.12, 0.3, high);
@@ -300,7 +300,7 @@ export function tick(dt) {
   // di dalam ada lampu ruangan dari belakang. Pas malam diredupin, sama kayak yang dilakuin kru biar bisa lihat keluar
   if (indoors()) glow.color.setRGB(0.8, 0.77, 0.72);
   else glow.color.setRGB(0.02, 0.024, 0.03);
-  glow.intensity = (indoors() ? 0.1 : 0.03) + 1.15 * day;
+  glow.intensity = indoors() ? 0.16 + 1.7 * day : 0.03 + 1.15 * day;
   torch.position.copy(cam.position);
   torch.intensity = (indoors() ? 0.12 : 2.6) * smooth(0.3, 0.9, now.dark);
   if (Math.abs(high - skyAt) > 0.06) reflect((skyAt = high));

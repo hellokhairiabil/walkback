@@ -51,13 +51,14 @@ Di stasiun luar angkasa:
 | Yang kelihatan | Asalnya |
 | --- | --- |
 | Tinggi, laju, dan arah terbang | Sama kayak ISS: 408 km, 6,9 km per detik di tanah, ke timur laut. Putaran penuhnya 92 menit, di sini cuma bagian yang lewat Indonesia |
-| Bentuk dan tebal awan | Foto satelit NASA, 15 Juni 2026, 0,5 km per piksel |
-| Tinggi awan | Dari suhu puncak awannya, diukur satelit yang sama. Makin dingin makin tinggi |
+| Bentuk dan tebal awan | Foto satelit NASA, 15 Juni 2026, sampai 0,5 km per piksel. Dua lintasan satelitnya disambung, jadi di sekitar sambungannya ada awan yang digeser dikit |
+| Tinggi awan | Dari suhu puncak awannya, diukur satelit yang sama. Makin dingin makin tinggi, paling tinggi 16 km. Jauh di luar Indonesia cuma ditebak dari terangnya |
+| Warna laut | Sepertiganya keukur langsung, sisanya ketutup awan dan diisi dari sekitarnya |
 | Gumpalan awan di bawah 2 km | Ditambahin. Satelitnya nggak lihat sedetail itu |
 | Awan pas senja dan malam | Awan siang yang sama. Bukan foto jam itu |
 | Warna langit, senja, dan pinggir Bumi | Dihitung dari hamburan cahaya di udara, bukan diwarnain |
 | Lampu kota | Dari satelit NASA. Kelap-kelip satu-satunya dari dekat ditambahin |
-| Petir | Karangan, tapi cuma muncul di awan badai yang tinggi |
+| Petir | Karangan, tapi cuma muncul di 33 awan badai yang beneran ada hari itu |
 | Cahaya Bulan di awan pas malam | Karangan. Tanggal itu Bulan mati, aslinya lebih gelap |
 | Bentuk stasiun | Model 3D dari NASA, dikecilin biar kuat di HP |
 
@@ -81,7 +82,7 @@ Dua keadaan langitnya diambil dari 15 Juni 2026 jam 04.07 UTC (Matahari tenggela
 | `public/orbit/` | Peta awan, tinggi awan, daratan, lampu kota, dan model stasiun. Baru diunduh pas pilih Dekat Bumi |
 | `public/app.js` | Kendali, kamera, dan tulisan di layar |
 | `public/three.js` | Three.js 0.187.0 (MIT), cuma bagian yang dipakai |
-| `alat/` | Buat bikin ulang `three.js`, `bintang.bin`, `bima-sakti.webp`, dan foto Bumi |
+| `alat/` | Buat bikin ulang semua yang bukan ditulis tangan: `three.js`, langit, foto Bumi, peta Dekat Bumi (`orbit.py`), dan model stasiun (`iss/`) |
 
 Deploy: otomatis tiap push ke `main` (Cloudflare Workers, `wrangler.jsonc`).
 
@@ -91,3 +92,6 @@ Deploy: otomatis tiap push ke `main` (Cloudflare Workers, `wrangler.jsonc`).
 - `bintang.bin`: katalog Hipparcos lewat [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause, Olaf Frohn).
 - `bumi.webp` dan `bumi-kecil.webp`: foto `epic_1b_20260615041138` dari kamera EPIC di satelit DSCOVR, NASA.
 - `indonesia.webp`: VIIRS di satelit NOAA-20, dari [NASA Worldview Snapshots](https://wvs.earthdata.nasa.gov), bagian dari Earth Science Data and Information System (ESDIS) NASA. Terang dan warnanya disamain ke foto EPIC.
+- Peta di `public/orbit/`: awan dan tinggi awan dari VIIRS di NOAA-20, 15 Juni 2026 (NASA Worldview Snapshots), disambung foto EPIC di luar Indonesia. Daratan dari NASA Blue Marble dan lampu kota dari NASA Black Marble, lewat [FreeTiler](https://www.freetiler.com) dan NASA Earth Observatory.
+- `iss.glb` dan `cupola.glb`: model ISS dari [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), buatan IGOAL di NASA Johnson Space Center. Dikecilin dari 2,7 juta jadi 157 ribu segitiga. Kamera kecil dan kabel di dalam Cupola ditambahin.
+- NASA nggak ada hubungannya sama game ini.

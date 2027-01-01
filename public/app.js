@@ -323,7 +323,7 @@ const lensView = () =>
 // ---------- stasiun ----------
 const JAM = {
   siang: 'Jam setengah sepuluh pagi di Jawa.',
-  senja: 'Matahari pas tenggelam di Jawa.',
+  senja: 'Matahari hampir tenggelam di Jawa.',
   malam: 'Jam sembilan malam di Jawa.',
 };
 let hour = 'siang',
@@ -352,7 +352,7 @@ async function setPlace(p) {
     return setTime(pick);
   }
   if (St?.ready()) return void (St.wake(), setHour(hour));
-  set('tanggal', 'Nyiapin Bumi, sekitar 9 MB...');
+  set('tanggal', 'Nyiapin Bumi, sekitar 8 MB...');
   try {
     St ??= await import('./stasiun.js');
     await St.load();

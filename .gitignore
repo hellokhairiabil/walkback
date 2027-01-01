@@ -1,3 +1,10 @@
 node_modules/
 .wrangler/
 __pycache__/
+alat/iss/kerja/
+alat/iss/nasa-3d-resources/
+alat/iss/*.glb
+alat/iss/*.png
+alat/iss/*.html
+alat/iss/tempat.json
+alat/iss/package-lock.json

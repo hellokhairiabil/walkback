@@ -190,7 +190,7 @@ def stasiun():
         siap(page); page.locator(f'#judul [data-jam={jam}]').click(); page.locator('#santai').click(); maju(page, 2)
     def lihat(page, t, tempat=None):
         """Dari luar stasiun, lurus lihat ke satu tempat di Bumi (kosong: pas di bawah). Hasilnya gambar layar yang hitam putih."""
-        page.evaluate("([t, p]) => { const s = U.St(); s.set({ spot: 'luar' }); s.now.t = t; s.now.fov = 60; s.tick(0); s.aim(...(p || s.below())) }", [t, tempat]); maju(page, 0.1); page.wait_for_timeout(300); return Image.open(io.BytesIO(page.screenshot())).convert('L')
+        page.evaluate("([t, p]) => { const s = U.St(); s.set({ spot: 'luar' }); s.now.t = t; s.now.fov = 60; s.tick(0); s.aim(...(p || s.below())) }", [t, tempat]); maju(page, 0.1); page.evaluate('() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))'); return Image.open(io.BytesIO(page.screenshot())).convert('L')
     rata = lambda im, k: (lambda q: sum(q) / len(q))(im.crop([int(v) for v in k]).tobytes())
     for nama, ukuran in LAYAR.items():
         page = buka(ukuran, 2 if ukuran[0] < 1000 else 1); w, h = ukuran; siap(page); judul, kartu = isi(page, '#judul .langit'), kotak(page, '#judul .kartu.mode-santai')
@@ -203,7 +203,7 @@ def stasiun():
 
     page = buka(dpr=2); masuk(page); w, h = BIASA
     # awannya jatuh di tempat yang bener: terang di layar dibandingin sama peta awan di lintang bujur yang sama
-    im = lihat(page, 90); awan = Image.open(PUBLIC / 'orbit/dekat-awan.webp').convert('L'); la0, lo0 = St(page, 'below()'); titik = [(la0 + 0.09 * a, lo0 + 0.09 * c) for a in range(-14, 15) for c in range(-9, 10)]
+    im = lihat(page, 170); awan = Image.open(PUBLIC / 'orbit/dekat-awan.webp').convert('L'); la0, lo0 = St(page, 'below()'); titik = [(la0 + 0.09 * a, lo0 + 0.09 * c) for a in range(-14, 15) for c in range(-9, 10)]
     pos = page.evaluate('(t) => t.map((q) => U.St().onScreen(...q))', titik)
     def cocok(gx, gy):
         A, B_ = [], []
