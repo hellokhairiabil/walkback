@@ -1,6 +1,6 @@
 # Walkback
 
-Versi: 0.4
+Versi: 0.5
 
 Lihat Bumi dari luar angkasa, dari dua tempat. Di Bulan, Bumi kelihatan seukuran aslinya. Di stasiun luar angkasa, Bumi menuhin jendela.
 
@@ -45,6 +45,9 @@ Di tantangan, lari lebih irit oksigen per meter, tapi jatuh itu mahal. Di bar ok
 | Pinggir Bumi yang nggak kefoto | Dicerminin dari sebelahnya. Cuma tipis di tepi, dan agak lebar di sisi selatan pas ada Matahari |
 | Bentuk tanah, batu, dan modul | Karangan |
 | Lompatan, melayang, jatuh | Gravitasi Bulan, 1,62 m/detik² |
+| Baju astronot | Explorer A7, rancangan Abil. Bukan baju NASA |
+| Gerak badan astronot | Hitungan. Lompatnya pakai angka John Young di Apollo 16. Jalan, lari, jatuh, dan cara bangunnya niru gaya kru Apollo, panjang langkahnya perkiraan |
+| Debu di sepatu | Karangan, tempat nempelnya niru baju Apollo |
 
 Di stasiun luar angkasa:
 
@@ -80,9 +83,13 @@ Dua keadaan langitnya diambil dari 15 Juni 2026 jam 04.07 UTC (Matahari tenggela
 | `public/stasiun.js` | Stasiunnya, cahaya, petir, dan mata pemain di stasiun |
 | `public/bintang.js` | Bintang dan Bima Sakti, dipakai di Bulan dan di stasiun |
 | `public/orbit/` | Peta awan, tinggi awan, daratan, lampu kota, dan model stasiun. Baru diunduh pas pilih Dekat Bumi |
+| `public/gerak.js` | Gerak badan: dari langkah, lompat, jatuh, dan ambil batu jadi putaran tiap sendi. Tanpa gambar |
+| `public/astronot.js` | Model astronot, debu di sepatunya, bayangannya, sama badan cadangan kalau modelnya gagal dimuat |
+| `public/astronot.glb` | Modelnya: `badan`, `helm`, `visor`, 19 tulang |
+| `public/judul.js` | Kamera layar judul: dihitung mundur dari tempat tulisan, kartu, dan Bumi. Tanpa gambar |
 | `public/app.js` | Kendali, kamera, dan tulisan di layar |
 | `public/three.js` | Three.js 0.187.0 (MIT), cuma bagian yang dipakai |
-| `alat/` | Buat bikin ulang semua yang bukan ditulis tangan: `three.js`, langit, foto Bumi, peta Dekat Bumi (`orbit.py`), dan model stasiun (`iss/`) |
+| `alat/` | Buat bikin ulang semua yang bukan ditulis tangan: `three.js`, langit, foto Bumi, peta Dekat Bumi (`orbit.py`), model stasiun (`iss/`), dan astronot (`astronot/`) |
 
 Deploy: otomatis tiap push ke `main` (Cloudflare Workers, `wrangler.jsonc`).
 
@@ -94,4 +101,5 @@ Deploy: otomatis tiap push ke `main` (Cloudflare Workers, `wrangler.jsonc`).
 - `indonesia.webp`: VIIRS di satelit NOAA-20, dari [NASA Worldview Snapshots](https://wvs.earthdata.nasa.gov), bagian dari Earth Science Data and Information System (ESDIS) NASA. Terang dan warnanya disamain ke foto EPIC.
 - Peta di `public/orbit/`: awan dan tinggi awan dari VIIRS di NOAA-20, 15 Juni 2026 (NASA Worldview Snapshots), disambung foto EPIC di luar Indonesia. Daratan dari NASA Blue Marble dan lampu kota dari NASA Black Marble, lewat [FreeTiler](https://www.freetiler.com) dan NASA Earth Observatory.
 - `iss.glb` dan `cupola.glb`: model ISS dari [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), buatan IGOAL di NASA Johnson Space Center. Dikecilin dari 2,7 juta jadi 157 ribu segitiga. Kamera kecil dan kabel di dalam Cupola ditambahin.
+- `astronot.glb`: Explorer A7, rancangan Abil. Dimodelin dari kode di `alat/astronot/`, bukan dari model orang lain.
 - NASA nggak ada hubungannya sama game ini.

@@ -514,6 +514,21 @@ nav button:active,
   max-width: 412px;
   margin: 0 auto;
 }
+/* di Bulan: kanannya buat astronot */
+@media (orientation: portrait) {
+  [data-tempat='bulan'] :is(#judul, #hasil) .langit {
+    right: 33vw;
+    margin: 0;
+  }
+  [data-tempat='bulan'] #judul h1 {
+    font-size: min(58px, 13vw);
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  [data-tempat='bulan'] #judul .langit {
+    top: 18%; /* layar pendek: jangan sampai tulisannya di atas tanah yang terang */
+  }
+}
 /* di belakangnya bisa awan putih, jadi tulisannya dikasih gelap dikit */
 [data-tempat='stasiun'] #judul .langit::before {
   content: '';
@@ -719,6 +734,9 @@ h2 {
     right: 54%;
     top: 26%;
     margin: 0;
+  }
+  [data-tempat='bulan'] :is(#judul, #hasil) .langit {
+    right: 67%;
   }
   .kartu {
     left: auto;

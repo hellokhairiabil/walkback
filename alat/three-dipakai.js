@@ -8,6 +8,7 @@ export {
   PointLight,
   Mesh,
   InstancedMesh,
+  SkinnedMesh,
   Points,
   Group,
   BufferGeometry,

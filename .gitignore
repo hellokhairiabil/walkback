@@ -8,3 +8,6 @@ alat/iss/*.png
 alat/iss/*.html
 alat/iss/tempat.json
 alat/iss/package-lock.json
+alat/astronot/tmp/
+alat/astronot/*.glb
+alat/astronot/*.png

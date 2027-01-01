@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping
+document.body.append(r.domElement)
+const s = new THREE.Scene()
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture
+s.environment = env
+const g = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/astronot.glb'))
+s.add(g.scene)
+const T = {}, lampu = []
+g.scene.traverse(o => { if (o.isBone) T[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material.side = THREE.FrontSide; for (const k of ['map', 'normalMap']) if (o.material[k]) o.material[k].anisotropy = 8 } })
+const lantai = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55565a, roughness: .95 }))
+lantai.receiveShadow = true; s.add(lantai)
+const cek = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+cek.onBeforeCompile = m => { m.fragmentShader = m.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor = gl_FrontFacing ? vec4(0., .22 + .5 * fract(gl_FragCoord.z * 90.), 0., 1.) : vec4(1., 0., 1., 1.);') }
+window.info = () => { const d = []; g.scene.traverse(o => d.push([o.type, o.name, o.isMesh ? [o.material.name, o.geometry.index.count / 3, o.geometry.attributes.position.count] : o.position.toArray().map(q => +q.toFixed(4))])); const b = new THREE.Box3(); g.scene.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); b.union(o.boundingBox) } }); return { d, kotak: [b.min.toArray(), b.max.toArray()], panggil: r.info.render.calls } }
+window.atur = o => {
+  r.setPixelRatio(1); r.setSize(o.w ?? 560, o.h ?? 900); r.toneMappingExposure = o.paparan ?? 1
+  s.background = new THREE.Color(o.latar ?? 0x000000); s.environmentIntensity = o.env ?? .3
+  for (const l of lampu.splice(0)) { s.remove(l, l.target); l.dispose() }
+  for (const [x, y, z, k, warna, bayang] of o.lampu ?? [[2, 3, 3, 3, 0xffffff, 1]]) {
+    const l = new THREE.DirectionalLight(warna ?? 0xffffff, k); l.position.set(x, y, z).normalize().multiplyScalar(6); l.position.y += 1; l.target.position.set(0, 1, 0)
+    if (bayang) { l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: .1, far: 14 }); l.shadow.bias = -.0004; l.shadow.normalBias = .006 }
+    s.add(l, l.target); lampu.push(l)
+  }
+  for (const n in T) T[n].rotation.set(0, 0, 0)
+  for (const n in o.pose ?? {}) T[n].rotation.set(...o.pose[n].map(q => q * Math.PI / 180))
+  const h = new Set(o.sembunyi ?? []); g.scene.traverse(q => { if (q.isMesh) q.visible = !h.has(q.name) })
+  g.scene.traverse(q => { if (q.isMesh && q.material.name === 'baju') { const m = q.material; m.wireframe = !!o.kawat } })
+  g.scene.position.set(0, 0, 0); g.scene.updateMatrixWorld(true)
+  if (o.napak) { let y = 9; const v = new THREE.Vector3(); g.scene.traverse(q => { if (q.name === 'badan') for (let i = 0; i < q.geometry.attributes.position.count; i += 3) { q.getVertexPosition(i, v); y = Math.min(y, v.y) } }); g.scene.position.y = -y }
+  lantai.visible = !!o.lantai
+  g.scene.traverse(q => { if (q.isMesh) { q.userData.asli ??= q.material; q.material = o.cek ? cek : q.userData.asli } })
+  r.toneMapping = o.cek ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; r.shadowMap.enabled = !o.cek
+  const c = new THREE.PerspectiveCamera(o.fov ?? 24, (o.w ?? 560) / (o.h ?? 900), .02, 60)
+  c.position.set(...(o.mata ?? [0, 1.1, 5])); c.up.set(...(o.atas ?? [0, 1, 0])); c.lookAt(...(o.tuju ?? [0, .95, 0]))
+  r.render(s, c); r.getContext().finish(); return r.info.render.calls
+}
+window.lubang = (o, arah) => {
+  window.atur({ ...o, cek: true })
+  const w = o.w, h = o.h, c = new THREE.PerspectiveCamera(26, w / h, .02, 60), gl = r.getContext(), b = new Uint8Array(w * h * 4), hasil = []
+  for (const [a, t] of arah) {
+    c.position.set(Math.sin(a) * Math.cos(t) * 4.8, .95 + Math.sin(t) * 4.8, Math.cos(a) * Math.cos(t) * 4.8); c.lookAt(0, .95, 0); c.updateMatrixWorld(true)
+    r.render(s, c); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b)
+    let n = 0, x = 0, y = 0
+    for (let i = 0; i < b.length; i += 4) if (b[i] > 200 && b[i + 1] < 60) { n++; x += i / 4 % w; y += Math.floor(i / 4 / w) }
+    if (n > 3) { const z = new THREE.Vector3(x / n / w * 2 - 1, y / n / h * 2 - 1, .5).unproject(c).sub(c.position); z.multiplyScalar(4.8 / z.length()).add(c.position); hasil.push([Math.round(a * 57.3), Math.round(t * 57.3), n, ...z.toArray().map(q => +q.toFixed(2))]) }
+  }
+  window.atur(o)
+  return hasil
+}
+window.siap = true
+</script>

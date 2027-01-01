@@ -3,6 +3,7 @@ import * as T from './three.js';
 import { TIMES } from './langit.js';
 import { DEKAT, FOTO, globe, spot } from './teleskop.js';
 import { milkyDome, starPoints, starUniforms } from './bintang.js';
+import { makeAstronaut } from './astronot.js';
 import { AREA, LANDER, POLE, clamp, fbm, ground, hash, noise, plain, smooth } from './rules.js';
 
 const SUN = new T.Vector3(),
@@ -191,7 +192,10 @@ let map = null,
   W = 1,
   H = 1;
 
-const SHADE = { x: 26, y: 18, px: 2048 };
+// kotak bayangan. Di layar judul dikecilin ke sekitar astronot sama modul, biar lekuk bajunya tajam
+const WIDE = { x: 26, y: 18, px: 2048, bias: -0.0002, normal: 0.02 },
+  TIGHT = { x: 7, y: 5.5, px: 2048, bias: -0.00008, normal: 0.006 };
+let SHADE = WIDE;
 const lamp = new T.DirectionalLight(0xfff3e2, 4.4);
 lamp.castShadow = true;
 Object.assign(lamp.shadow.camera, { left: -SHADE.x, right: SHADE.x, top: SHADE.y, bottom: -SHADE.y, near: 10, far: 130 });
@@ -353,8 +357,8 @@ const many = (geo, mat, count, shadow) => {
   world.add(m);
   return m;
 };
-const FAR = [20, 60, 999]; // makin jauh, batunya makin kasar
-const rockSets = [3, 11].map((seed) => [3, 2, 1].map((detail, k) => many(rockGeo(seed, detail), rockMat, 700, k < 2)));
+const FAR = [20, 60, 90, 999]; // makin jauh, batunya makin kasar
+const rockSets = [3, 11].map((seed) => [3, 2, 1, 0].map((detail, k) => many(rockGeo(seed, detail), rockMat, 700, k < 2)));
 let rockMats = [],
   rocksAt = null;
 const m4 = new T.Matrix4(),
@@ -370,12 +374,12 @@ const pose = (x, y, z, s, k) =>
   );
 function sortRocks(x, z) {
   const n = [
-    [0, 0, 0],
-    [0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
   ];
   map.rocks.forEach((o, i) => {
     const d = Math.hypot(o.x - x, o.z - z),
-      k = d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2,
+      k = d < FAR[0] ? 0 : d < FAR[1] ? 1 : d < FAR[2] ? 2 : 3,
       s = i % 2;
     rockSets[s][k].setMatrixAt(n[s][k]++, rockMats[i]);
   });
@@ -385,7 +389,7 @@ function sortRocks(x, z) {
       m.instanceMatrix.needsUpdate = true;
     }),
   );
-  for (const t of tiles) t.m.geometry.setIndex(Math.hypot(t.x - x, t.z - z) < 62 ? FINE : COARSE);
+  for (const t of tiles) t.m.geometry.setIndex(Math.hypot(t.x - x, t.z - z) < 52 ? FINE : COARSE);
   rocksAt = { x, z };
 }
 const PEB = 26,
@@ -643,21 +647,21 @@ const up = new T.Vector3(0, 1, 0),
   tilt = new T.Quaternion(),
   turn = new T.Quaternion(),
   nrm = new T.Vector3();
-export function footprint(x, z, yaw, side) {
-  const a = yaw * D,
-    px = x + Math.cos(a) * 0.13 * side,
-    pz = z + Math.sin(a) * 0.13 * side,
-    e = 0.2,
-    y = ground(map, px, pz);
+// jejak di titik x z
+function print(px, pz, yaw) {
+  const e = 0.2,
+    y = tread(px, pz);
+  if (y > ground(map, px, pz)) return; // di piringan kaki modul nggak ada debunya
   nrm
     .set(ground(map, px - e, pz) - ground(map, px + e, pz), 2 * e, ground(map, px, pz - e) - ground(map, px, pz + e))
     .normalize();
-  tilt.setFromUnitVectors(up, nrm).multiply(turn.setFromAxisAngle(up, -a));
+  tilt.setFromUnitVectors(up, nrm).multiply(turn.setFromAxisAngle(up, -yaw * D));
   const i = printed++ % PRINTS;
   prints.setMatrixAt(i, m4.compose(vo.set(px, y + 0.012, pz), tilt, vs.setScalar(1)));
   prints.count = Math.min(printed, PRINTS);
   prints.instanceMatrix.needsUpdate = true;
 }
+const footprint = (x, z, yaw, side) => print(x + Math.cos(yaw * D) * 0.13 * side, z + Math.sin(yaw * D) * 0.13 * side, yaw);
 function walked(x0, z0, x1, z1) {
   const L = Math.hypot(x1 - x0, z1 - z0),
     n = Math.round(L / 0.6),
@@ -724,31 +728,36 @@ export const blink = (k, now) => {
   return 0.1;
 };
 
-// ---------- badan pemain: cuma kelihatan bayangannya, sama sepatunya kalau nunduk ----------
-const body = new T.Group(),
-  limbs = [];
-{
-  const ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
-    suit = std(0xb9b5ab, 0.9);
-  const part = (parent, geo, x, y, z, rx = 0, rz = 0) => {
-    const m = put(parent, geo, ghost, x, y, z, rx, 0, rz);
-    m.receiveShadow = false;
-  };
-  for (const s of [-1, 1]) {
-    const leg = new T.Group(),
-      arm = new T.Group();
-    leg.position.set(s * 0.14, 0.92, 0.02);
-    put(leg, new T.BoxGeometry(0.13, 0.11, 0.32), suit, 0, -0.865, -0.07);
-    part(leg, new T.CapsuleGeometry(0.105, 0.62, 4, 10), 0, -0.4, 0);
-    arm.position.set(s * 0.33, 1.4, 0);
-    part(arm, new T.CapsuleGeometry(0.075, 0.42, 4, 10), s * 0.05, -0.28, -0.06, 0.25, s * 0.22);
-    body.add(leg, arm);
-    limbs.push({ leg, arm, s });
-  }
-  part(body, new T.CapsuleGeometry(0.225, 0.34, 4, 14), 0, 1.16, 0);
-  part(body, new T.BoxGeometry(0.46, 0.6, 0.26), 0, 1.2, 0.28);
-  part(body, new T.SphereGeometry(0.175, 18, 14), 0, 1.68, 0);
-  world.add(body);
+// ---------- badan pemain ----------
+// tempat berdiri di layar judul, dan mulai mainnya juga dari sini. Tanahnya rata, dan modulnya nggak masuk gambar
+export const SPOT = { x: -3.2, z: 2.2 };
+export const LADDER = {
+  x: LANDER.x - Math.SQRT1_2 * 3.2,
+  y: 0.47,
+  z: LANDER.z + Math.SQRT1_2 * 3.2,
+  ux: Math.SQRT1_2,
+  uz: -Math.SQRT1_2,
+  up: 2.15 / 7,
+  inn: 1.15 / 7,
+  n: 8,
+};
+// tanah, atau piringan kaki modul kalau nginjek itu
+const PAD = 3.35 * Math.SQRT1_2;
+function tread(x, z) {
+  const px = Math.abs(x - LANDER.x) - PAD,
+    pz = Math.abs(z - LANDER.z) - PAD,
+    g = ground(map, x, z);
+  return px * px + pz * pz < 0.21 ? Math.max(g, 0.16) : g;
+}
+export const astronaut = makeAstronaut(world, tread, LADDER, shared.uGrain.value);
+let rested = 0;
+function moveBody(b, v, dt) {
+  astronaut.view(!!b.inside, v.pitch - v.fov / 2 < -44);
+  astronaut.move(b, dt);
+  const { body } = astronaut;
+  for (let i = 0; i < Math.min(2, body.printed); i++) print(body.prints[i].x, body.prints[i].z, body.prints[i].y);
+  // napas doang: bayangannya cukup digambar ulang sesekali
+  if (!body.still || ++rested % 4 === 0) dirty = true;
 }
 
 // ---------- langit: Bumi, Matahari, pembanding ----------
@@ -1032,7 +1041,7 @@ export function setTime(name) {
   lamp.color.set(night ? 0xc9dcff : 0xfff3e2);
   lamp.intensity = night ? 1.4 : 4.4;
   lamp.shadow.radius = night ? 3.4 : 1.6; // Bumi hampir 4 kali lebih lebar dari Matahari, bayangannya lebih lembut
-  bounce.intensity = night ? 0.18 : 0.62;
+  bounce.groundColor.set(night ? 0x8a96aa : 0x9a9385);
   prints.material.color.setScalar(night ? 0.32 : 1);
   lampRight.crossVectors(up, LIGHT).normalize();
   lampUp.crossVectors(LIGHT, lampRight);
@@ -1094,36 +1103,34 @@ export function load(m) {
   farShadow();
   printed = 0;
   walked(0.2, -0.2, FLAG.x + 0.5, FLAG.z + 0.35);
-  walked(FLAG.x + 0.3, FLAG.z + 0.9, 0, 0.4);
+  walked(FLAG.x + 0.3, FLAG.z + 0.9, SPOT.x - 0.2, SPOT.z - 0.2); // terus balik ke tempat berdirinya
   dirty = true;
 }
 export function grab(k) {
   beacons[k].grab = 0;
   beacons[k].on = 0;
 }
-const last = { x: 1e9, z: 0, y: 0, yaw: 0, tx: 0, tz: 0 };
-// v: kamera {x, y, z, yaw, pitch, roll, fov}. b: badan {x, y, z, yaw, swing, show}
+const last = { tx: 1e9, tz: 0 };
+// v: kamera {x, y, z, yaw, pitch, roll, fov, shift}. b: badan, dari gerak.js. inside: dilihat dari dalam helm
 export function place(v, b, dt, now) {
   cam.fov = v.fov;
   cam.aspect = W / H;
   cam.position.set(v.x, v.y, v.z);
   cam.rotation.set(v.pitch * D, -v.yaw * D, v.roll * D);
+  if (v.shift) cam.setViewOffset(W, H, 0, -v.shift, W, H);
+  else cam.clearViewOffset();
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   Object.assign(skyCam, { fov: cam.fov, aspect: cam.aspect });
   skyCam.rotation.copy(cam.rotation);
+  if (v.shift) skyCam.setViewOffset(W, H, 0, -v.shift, W, H);
+  else skyCam.clearViewOffset();
   skyCam.updateProjectionMatrix();
   skyCam.updateMatrixWorld();
   shared.uEye.value.set(v.x, v.z);
   adapt(v, dt);
 
-  body.visible = b.show;
-  body.position.set(b.x, b.y, b.z);
-  body.rotation.set(-(b.lean || 0) * D, -b.yaw * D, 0, 'YXZ');
-  for (const { leg, arm, s } of limbs) {
-    leg.rotation.x = s * b.swing * 0.5 + (b.tuck || 0) * 0.35;
-    arm.rotation.x = -s * b.swing * 0.35 + (b.tuck || 0) * 0.5;
-  }
+  moveBody(b, v, dt);
 
   if (!rocksAt || Math.hypot(rocksAt.x - v.x, rocksAt.z - v.z) > 2) sortRocks(v.x, v.z);
   sortPebbles(v.x, v.z);
@@ -1132,19 +1139,41 @@ export function place(v, b, dt, now) {
     glow.geometry.attributes.on.setX(k, b);
     o.bulb.color.setRGB(0.05 + 0.95 * b, 0.045 + 0.5 * b, 0.04 + 0.12 * b); // batunya udah diambil: lampunya mati
     if (o.grab < 0) return;
-    o.grab += dt / 0.6; // batunya keangkat ke arah dada
-    const u = smooth(0, 1, o.grab);
-    vo.set(v.x + Math.sin(v.yaw * D) * 0.35, v.y - 0.55, v.z - Math.cos(v.yaw * D) * 0.35);
-    o.loot.position.lerpVectors(o.home, vo, u);
-    o.loot.rotation.x += dt * 2;
-    o.loot.visible = o.grab < 1;
+    o.grab += dt / 0.95; // batunya nempel di tangan kanan, terus masuk kantong paha
+    const u = smooth(0, 0.22, o.grab);
+    o.loot.position.lerpVectors(o.home, astronaut.palm(vo), u);
+    o.loot.rotation.x += dt * 1.2 * u;
+    o.loot.scale.setScalar(0.17 * (1 - 0.62 * smooth(0.25, 0.85, o.grab)));
+    o.loot.visible = o.grab < 0.9;
     if (o.grab >= 1) o.grab = -1;
     dirty = true;
   });
   glow.geometry.attributes.on.needsUpdate = true;
 
   // kotak bayangan ngikut pemain, digeser pas sepiksel-sepiksel biar tepinya nggak kedip
-  const t = vo.set(v.x + Math.sin(v.yaw * D) * 9, b.y, v.z - Math.cos(v.yaw * D) * 9),
+  if (SHADE !== (b.inside ? WIDE : TIGHT)) {
+    SHADE = b.inside ? WIDE : TIGHT;
+    Object.assign(lamp.shadow.camera, { left: -SHADE.x, right: SHADE.x, top: SHADE.y, bottom: -SHADE.y });
+    lamp.shadow.camera.updateProjectionMatrix();
+    lamp.shadow.bias = SHADE.bias;
+    lamp.shadow.normalBias = SHADE.normal;
+    dirty = true;
+  }
+  // malam dari belakang: punggungnya cuma kena pantulan tanah. Di layar judul dianggap matanya udah biasa gelap
+  // siang, di depan sisi gelap modul atau jongkok di bayangan sendiri: matanya nyesuain
+  const lx = LANDER.x - v.x,
+    lz = LANDER.z - v.z,
+    ld = Math.hypot(lx, lz),
+    facing = (lx * Math.sin(v.yaw * D) - lz * Math.cos(v.yaw * D)) / ld,
+    dim = night ? 0 : Math.max(smooth(7.5, 4, ld) * smooth(0.2, 0.75, facing), 0.55 * b.duck),
+    glowTo = night ? (b.inside ? 0.18 : 1.8) : 0.62 + 2.6 * dim;
+  bounce.intensity += (glowTo - bounce.intensity) * (b.inside ? 1 - Math.exp(-dt * 3) : 1);
+  const ahead = b.inside ? 9 : 0,
+    t = vo.set(
+      (b.inside ? v.x : b.x - 1.2) + Math.sin(v.yaw * D) * ahead,
+      b.y,
+      (b.inside ? v.z : b.z - 1.5) - Math.cos(v.yaw * D) * ahead,
+    ),
     sx = (2 * SHADE.x) / SHADE.px,
     sy = (2 * SHADE.y) / SHADE.px,
     a = t.dot(lampRight),
@@ -1153,18 +1182,9 @@ export function place(v, b, dt, now) {
   lamp.target.position.copy(t);
   lamp.position.copy(t).addScaledVector(LIGHT, 70);
   farShade.material.opacity = 0.93 * smooth(28, 38, Math.hypot(t.x - LANDER.x, t.z - LANDER.z));
-  if (
-    last.x !== b.x ||
-    last.y !== b.y ||
-    last.z !== b.z ||
-    last.yaw !== b.yaw ||
-    last.tx !== t.x ||
-    last.tz !== t.z ||
-    last.s !== b.swing ||
-    b.lean
-  )
-    dirty = true;
-  Object.assign(last, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, tx: t.x, tz: t.z, s: b.swing });
+  if (last.tx !== t.x || last.tz !== t.z) dirty = true;
+  last.tx = t.x;
+  last.tz = t.z;
 
   // mata nyesuain pas ngadep Matahari, atau ngadep Bumi pas malam
   const toSun = Math.cos((v.yaw - lightAz) * D);
@@ -1232,8 +1252,11 @@ export const lensPoint = (lat, lon) => {
   return [((p3.x + 1) / 2) * W, ((1 - p3.y) / 2) * H, q.seen];
 };
 // o: null = mata biasa. {x, y, fov, cx, cy, near} = lewat teleskop
+const EARTH_FINE = earth.ball.geometry,
+  EARTH_SMALL = new T.SphereGeometry(1, 48, 32); // di mata biasa Buminya cuma 24 piksel, 3 ribu segitiga udah bulat
 export function draw(focus = 0, o = null) {
   gl.info.reset();
+  earth.ball.geometry = o ? EARTH_FINE : EARTH_SMALL;
   if (o) {
     aimLens(o);
     const { uLimit } = starU,
@@ -1255,7 +1278,10 @@ export function draw(focus = 0, o = null) {
     dirty = false;
   }
   gl.clear();
+  const halo = earth.halo.visible;
+  earth.halo.visible = false; // selubung udaranya cuma kelihatan lewat teleskop
   gl.render(sky, skyCam);
+  earth.halo.visible = halo;
   gl.clearDepth();
   gl.render(world, cam);
 }
@@ -1274,6 +1300,23 @@ export const setFlat = (on) => {
   earth.halo.visible = !on;
   earth.glow.visible = !on && night;
 };
+// cuma buat tes: lihat dari kamera lain, astronotnya utuh
+export function peek(v) {
+  const was = { fov: cam.fov, pos: cam.position.clone(), rot: cam.rotation.clone(), inside: !astronaut.meshes.helm[0]?.visible };
+  for (const c of [cam, skyCam]) {
+    c.clearViewOffset();
+    c.fov = v.fov;
+    c.rotation.set(v.pitch * D, -v.yaw * D, 0);
+    c.updateProjectionMatrix();
+  }
+  cam.position.set(v.x, v.y, v.z);
+  cam.updateMatrixWorld();
+  skyCam.updateMatrixWorld();
+  astronaut.view(false, true);
+  dirty = true;
+  draw();
+  astronaut.view(was.inside, true);
+}
 export const wake = () => (dirty = true); // habis dari stasiun, bayangannya digambar ulang
 export const stats = () => ({ triangles: gl.info.render.triangles, calls: gl.info.render.calls });
 setTime('siang');

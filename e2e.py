@@ -29,7 +29,7 @@ def cek(nama, ok, detail=''):
     if not ok: gagal.append(nama)
 
 
-def buka(ukuran=BIASA, dpr=1, hook=True, init='', peta=5, **opsi):
+def buka(ukuran=BIASA, dpr=1, hook=True, init='', peta=5, model=None, **opsi):
     w, h = ukuran; hp = w != 1280
     page = b.new_context(viewport={'width': w, 'height': h}, screen={'width': w, 'height': h}, device_scale_factor=dpr, has_touch=hp, is_mobile=hp, **opsi).new_page()
     page.salah = []
@@ -38,8 +38,10 @@ def buka(ukuran=BIASA, dpr=1, hook=True, init='', peta=5, **opsi):
     page.route('**/fonts.g*/**', lambda r: r.abort())
     if hook: page.add_init_script('window.__uji = (a) => { window.U = a; window.T = 0 }')
     if init: page.add_init_script(init)
+    if model: page.route('**/astronot.glb', model)
     page.goto(f'{URL}?peta={peta}')
     if hook: page.wait_for_function('window.U', timeout=60000)
+    if hook and not model: page.wait_for_function('U.G.astronaut.state', timeout=60000)
     return page
 
 
@@ -318,6 +320,65 @@ def pesan_gagal():
     page.route('**/fonts.g*/**', lambda r: r.abort()); page.route('**/three.js', lambda r: tahan.append(r)); page.goto(URL, wait_until='commit'); page.wait_for_timeout(1500)
     cek('Font gagal, sisanya masih dimuat: tetap bilang lagi nyiapin', pesan(page) == 'Nyiapin Bulan…', pesan(page))
     tahan[0].abort(); page.wait_for_timeout(500); cek('Internet putus pas dimuat: disuruh cek internet', pesan(page).startswith('Gagal dimuat.'), pesan(page)); page.context.close()
+
+# ---------- astronot: layar judul, badan sendiri, bayangannya ----------
+# titik-titik modelnya di layar, sepatunya dibanding tanah, dan jaraknya ke kamera
+ASTRONOT = """() => { const { meshes, body } = U.G.astronaut, map = U.S().map, v = U.G.astronaut.root.position.clone(), kam = U.info().view, b = [9e9, 9e9, -9e9, -9e9], sol = { L: 9, R: 9 }; let dekat = 9;
+  for (const m of [...meshes.badan, ...meshes.helm]) { const { skinIndex: j, skinWeight: w, position: p } = m.geometry.attributes, tulang = m.skeleton.bones;
+    for (let i = 0; i < p.count; i += 1) { const kaki = p.getY(i) < 0.012 && w.getX(i) > 0.5 && tulang[j.getX(i)].name; if (!kaki && i % 5) continue;
+      m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); const [x, y] = U.G.worldPoint(v.x, v.y, v.z); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+      m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); if (kaki) sol[kaki.at(-1)] = Math.min(sol[kaki.at(-1)], v.y - U.R.ground(map, v.x, v.z)); if (meshes.badan.includes(m)) dekat = Math.min(dekat, Math.hypot(v.x - kam.x, v.y - kam.y, v.z - kam.z)); } }
+  return { kotak: b, sol, napak: body.sides.map((o) => o.foot.on), dekat, helm: meshes.helm[0].visible || meshes.visor[0].visible }; }"""
+foto = lambda page: (page.wait_for_timeout(120), Image.open(io.BytesIO(page.screenshot())).convert('L'))[1]
+
+
+@bagian
+def astronot():
+    for nama, ukuran in LAYAR.items():
+        page = buka(ukuran); w, h = ukuran
+        for mode in ('malam', 'siang', 'oksigen'):
+            page.locator('#tantangan').click() if mode == 'oksigen' else page.locator(f'#judul [data-waktu={mode}]').click()
+            page.wait_for_timeout(500); jalan(page, 1, 1 / 30); a = page.evaluate(ASTRONOT); q = a['kotak']; x, y, _ = page.evaluate("U.G.skyPoint('bumi')")
+            tulisan, kartu, bumi = isi(page, '#judul .langit'), kotak(page, f"#judul .kartu.mode-{'oksigen' if mode == 'oksigen' else 'santai'}"), [x - 13, y - 13, x + 13, y + 13]
+            nabrak = [n for n, k in (('tulisan', tulisan), ('kartu', kartu), ('Bumi', bumi)) if tabrak(q, k)] + [n for n, k in (('Bumi+tulisan', tulisan), ('Bumi+kartu', kartu)) if tabrak(bumi, k)]
+            beban = page.evaluate('U.G.stats()'); simpan(page, f'{nama} astronot {mode}'); ada = foto(page); page.evaluate('() => { U.G.astronaut.root.visible = false; U.G.wake(); U.G.draw() }'); hilang = foto(page); page.evaluate('() => { U.G.astronaut.root.visible = true; U.G.wake() }')
+            k = [int(v) for v in q]; beda = sum(abs(p - r) > (12 if mode != 'malam' else 5) for p, r in zip(ada.crop(k).tobytes(), hilang.crop(k).tobytes())) / max(1, (k[2] - k[0]) * (k[3] - k[1]))
+            cek(f'{nama}, {mode}: astronotnya kelihatan utuh, nggak nutupin tulisan, kartu, atau Bumi', not nabrak and 0 <= q[0] and q[2] <= w and 0 <= q[1] and q[3] <= h and 0.26 * h < q[3] - q[1] < 0.55 * h and beda > (0.3 if mode != 'malam' else 0.2), f"tinggi {(q[3] - q[1]) / h:.2f} layar, kelihatan {beda:.0%} kotaknya {', '.join(nabrak)}")
+            cek(f'{nama}, {mode}: sepatunya napak', all(abs(v) < 0.03 for v in a['sol'].values()), f"{a['sol']['L'] * 100:.1f} dan {a['sol']['R'] * 100:.1f} cm")
+            cek(f'{nama}, {mode}: beban layar judul wajar', beban['triangles'] < KIRA_KIRA_BEBAN and beban['calls'] < 180, f"{beban['triangles']} segitiga, {beban['calls']} panggilan")
+        cek(f'{nama}, astronot: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    # mulai: kameranya terbang ke belakang helm, gelap, terus kebuka dari dalam helm
+    gelap = lambda page: float(page.evaluate("getComputedStyle(document.getElementById('helm')).getPropertyValue('--gelap')") or 0)
+    kepala = lambda page: page.evaluate('() => { const v = U.info().view, m = U.man; return Math.hypot(v.x - m.x, v.y - m.y - 1.7, v.z - m.z) }')
+    page = buka(); jalan(page, 1, 1 / 30); jauh = kepala(page); page.locator('#santai').click(); jalan(page, 0.45); tengah, terang, luar = kepala(page), gelap(page), page.evaluate(ASTRONOT)['helm']; jalan(page, 0.32); dekat, pas = kepala(page), gelap(page); jalan(page, 0.1); dalam = page.evaluate(ASTRONOT)['helm']; jalan(page, 0.6)
+    cek('Mulai: kameranya terbang ke helm, gelap sebentar, terus dilihat dari dalam', jauh > tengah + 0.5 and tengah > dekat + 0.5 and dekat < 1 and terang < 0.05 and pas > 0.95 and luar and not dalam and fase(page) == 'main' and gelap(page) == 0 and kepala(page) < 0.1, f'{jauh:.1f}, {tengah:.1f}, {dekat:.1f} m, gelap {pas:.2f}'); page.context.close()
+    page = buka(reduced_motion='reduce'); jalan(page, 1, 1 / 30); page.locator('#santai').click(); jalan(page, 1 / 60); langsung = kepala(page); jalan(page, 0.1); cek('Kurangi gerakan: langsung pindah ke dalam helm, nggak terbang', langsung < 0.1 and fase(page) == 'main', f'{langsung:.2f} m'); page.context.close()
+
+    # dari dalam helm: helmnya nggak digambar, bayangannya ada. Kamera nggak pernah masuk ke badan, sepatunya nempel di tanah
+    page = buka(); santai(page, 'siang'); taruh(page, x=-9, z=6); page.evaluate('U.look({ yaw: 279, pitch: -24 })'); jalan(page, 1.5)
+    titik = page.evaluate('() => { const { root, body } = U.G.astronaut, p = root.localToWorld(body.P.head.clone().setY(body.P.head.y + 0.16)), sun = [0.88044, 0.45312, 0.1397]; let t = p.y / sun[1]; for (let i = 0; i < 9; i++) t = (p.y - U.R.ground(U.S().map, p.x - sun[0] * t, p.z - sun[2] * t)) / sun[1]; const x = p.x - sun[0] * t, z = p.z - sun[2] * t; return U.G.worldPoint(x, U.R.ground(U.S().map, x, z), z); }')
+    terang = lambda: (lambda c: sum(c) / len(c))(foto(page).crop([int(titik[0]) - 4, int(titik[1]) - 4, int(titik[0]) + 5, int(titik[1]) + 5]).tobytes()); ada = terang(); simpan(page, 'bayangan sendiri')
+    page.evaluate('() => { for (const m of U.G.astronaut.meshes.bayangan.slice(1)) m.castShadow = false; U.G.wake(); U.G.draw() }'); tanpa = terang(); page.evaluate('() => { for (const m of U.G.astronaut.meshes.bayangan) m.castShadow = true; U.G.wake() }')
+    cek('Dari dalam helm: helmnya nggak digambar, tapi bayangannya ada di tanah', not page.evaluate(ASTRONOT)['helm'] and titik[2] and tanpa > ada + 25, f'terangnya {ada:.0f}, tanpa helm {tanpa:.0f}')
+    paling, sol, kaki = 9, [], 0
+    def periksa(detik, tiap=0.1):
+        nonlocal paling, kaki
+        for _ in range(round(detik / tiap)):
+            jalan(page, tiap); a = page.evaluate(ASTRONOT); paling = min(paling, a['dekat']); sol.extend(a['sol'][s] for s, n in zip('LR', a['napak']) if n); kaki += sum(a['napak'])
+    for pitch in (-80, -60, -30, 10): page.evaluate('(p) => U.look({ yaw: 268, pitch: p })', pitch); periksa(0.8, 0.2)
+    beban = page.evaluate('() => { U.look({ pitch: -60 }); U.tick(1 / 60, T += 16); return U.G.stats(); }'); cek('Nunduk lihat badan sendiri: bebannya wajar', beban['triangles'] < KIRA_KIRA_BEBAN and beban['calls'] < 180, f"{beban['triangles']} segitiga"); page.evaluate('U.look({ pitch: -78 })'); jalan(page, 1); simpan(page, 'nunduk')
+    jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 572); jalan(page, 1); periksa(1.5); jari(page, 1, 'move', 140, 500); jalan(page, 1); periksa(1.5); jari(page, 1, 'up'); jalan(page, 2.2); jari(page, 3, 'down', 0, 0, '#lompat'); periksa(2.2)
+    cek('Badan sendiri: sepatunya nempel di tanah pas diem, jalan, lari, dan mendarat', kaki > 40 and min(sol) > -0.03 and max(sol) < 0.03, f'{min(sol) * 100:.1f} sampai {max(sol) * 100:.1f} cm dari {kaki} pijakan')
+    page.evaluate('() => { const k = U.S().map.craters[1], d = Math.hypot(k.spot.x, k.spot.z), u = 1 - 1.4 / d; U.put({ x: k.spot.x * u, z: k.spot.z * u, far: 85, vx: 0, vz: 0 }); U.look({ yaw: 285, pitch: 0, free: 1 }); }'); jalan(page, 1); jari(page, 4, 'down', 195, 586, '#tugas'); periksa(2.8, 0.2); rendah = info(page)['view']['y'] - S(page)['alt']
+    tangan = page.evaluate('() => { const { root, body } = U.G.astronaut, k = U.S().map.craters[1].spot, p = root.localToWorld(body.P.handR.clone()); return Math.hypot(p.x - k.x, p.z - k.z, p.y - U.R.ground(U.S().map, k.x, k.z) - 0.25) }'); simpan(page, 'tangan di batu'); jari(page, 4, 'up', 195, 586, '#tugas'); periksa(1.4, 0.2)
+    cek('Ambil batu: jongkok, tangan kanannya nyampe ke batu', 0.75 < rendah < 1 and tangan < 0.2, f'mata {rendah:.2f} m, tangan {tangan:.2f} m dari batu')
+    taruh(page, mode='jatuh', timer=6, vx=-1.5, vz=0); periksa(6.2, 0.25); taruh(page, x=-0.6, z=0.3, vx=0, vz=0, far=50, mode='main'); jalan(page, 0.6); jari(page, 4, 'down', 195, 586, '#tugas'); bawah = info(page)['view']['y']; jalan(page, 0.7); periksa(0.8, 0.2); simpan(page, 'naik tangga'); periksa(0.6, 0.2); atas = info(page)['view']['y']
+    cek('Naik tangga: matanya ikut naik', atas > bawah + 0.4, f'naik {atas - bawah:.2f} m'); cek('Kameranya nggak pernah masuk ke badan sendiri', paling > 0.1, f'paling dekat {paling * 100:.0f} cm'); cek('Badan sendiri: nggak ada error', not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+
+    # modelnya telat atau gagal dimuat: mainnya jalan terus
+    tahan = []; page = buka(model=lambda r: tahan.append(r)); santai(page); jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 500); jalan(page, 3); lari = S(page)['v']; page.wait_for_timeout(300); tahan[0].continue_(); page.wait_for_function('U.G.astronaut.state', timeout=60000); jalan(page, 1); cek('Modelnya telat: udah bisa lari duluan, terus badannya diganti', lari > 1.8 and page.evaluate('U.G.astronaut.state') == 'siap' and not page.salah, '; '.join(page.salah)[:200]); page.context.close()
+    page = buka(model=lambda r: r.abort()); page.wait_for_function('U.G.astronaut.state', timeout=60000); jalan(page, 1); simpan(page, 'model gagal'); santai(page, 'siang'); jari(page, 1, 'down', 140, 600); jari(page, 1, 'move', 140, 500); jalan(page, 3); page.evaluate('U.look({ yaw: 279, pitch: -24 })'); jalan(page, 1); simpan(page, 'model gagal, main'); cek('Modelnya gagal dimuat: tetap bisa main', page.evaluate('U.G.astronaut.state') == 'gagal' and S(page)['v'] > 1.8 and fase(page) == 'main' and not page.salah, '; '.join(page.salah)[:200]); page.context.close()
 
 # ---------- tanpa alat tes, loop asli, jari asli ----------
 @bagian

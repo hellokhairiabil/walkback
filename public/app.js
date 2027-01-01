@@ -2,11 +2,12 @@
 import * as R from './rules.js';
 import * as G from './scene.js';
 import * as V from './teleskop.js';
+import { frameTitle } from './judul.js';
+import { EYE, bob, follow, key, newMan } from './gerak.js';
 
 const { CFG: C, clamp, smooth, short } = R,
   D = Math.PI / 180,
-  STEP = 1 / 60,
-  EYE = 1.7;
+  STEP = 1 / 60;
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchy = matchMedia('(pointer: coarse)').matches;
@@ -35,8 +36,7 @@ let W = 1,
   eyeMm = 350,
   sharp = 2.5,
   NORMAL = 60,
-  restPitch = 15,
-  wide = 9;
+  restPitch = 15;
 const focusFov = () => (2 * Math.atan((H * mm) / 2 / eyeMm)) / D; // FOV yang bikin ukuran di layar = ukuran di mata
 function size() {
   W = innerWidth;
@@ -46,10 +46,10 @@ function size() {
   eyeMm = phone ? 350 : 550;
   NORMAL = W < H ? 60 : (2 * Math.atan(Math.tan(42.5 * D) / (W / H))) / D;
   restPitch = G.EARTH_EL - NORMAL * 0.335;
-  wide = G.EARTH_EL - Math.atan(0.84 * Math.tan((NORMAL / 2) * D)) / D; // Bumi di dekat tepi atas, jadi tanahnya kelihatan luas
   lensBox();
   const dpr = Math.min(devicePixelRatio || 1, sharp);
   G.resize(W, H, dpr);
+  aimTitle();
   St?.resize(W, H, dpr);
 }
 
@@ -102,7 +102,7 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (e.pointerId === look.id) {
     const k = (G_fov() / H) * 1.15;
     yaw -= (e.clientX - look.x) * k;
-    pitch = clamp(pitch + (e.clientY - look.y) * k, -70, 82);
+    pitch = clamp(pitch + (e.clientY - look.y) * k, -80, 82);
     Object.assign(look, { x: e.clientX, y: e.clientY, at: performance.now() });
     aim = back = null;
     gazing = true;
@@ -393,115 +393,122 @@ for (const b of document.querySelectorAll('[data-jam]')) b.addEventListener('cli
 
 // ---------- kamera ----------
 const homeYaw = () => G.EARTH_AZ + 2.95; // Bumi sedikit di kiri tengah
-const PORCH = { x: R.LANDER.x - 1.66, y: 4.75, z: R.LANDER.z + 1.66 }; // teras modul, di atas tangga
-const view = { x: 0, y: EYE, z: 0, yaw: 268.5, pitch: 15, roll: 0, fov: 60 },
-  man = { x: 0, y: 0, z: 0, yaw: 268.5, swing: 0, tuck: 0, show: false };
+const view = { x: 0, y: EYE, z: 0, yaw: 268.5, pitch: 15, roll: 0, fov: 60, shift: 0 },
+  man = newMan(),
+  at = { x: 0, y: 0, z: 0 };
 const G_fov = () => view.fov;
-let gait = 0,
-  side = 1,
-  dip = 0,
-  dipV = 0,
-  still = 0,
+let still = 0,
   fallRoll = 1;
-const key = (t, k) => {
-  // [detik, nilai] disambung halus
-  for (let i = 1; i < k.length; i++)
-    if (t < k[i][0]) return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * smooth(k[i - 1][0], k[i][0], t);
-  return k[k.length - 1][1];
+// jatuh: detik sejak kesandung, terus nilainya
+const FALL = {
+  high: [1.29, 0.35, 1.6, 0.44, 2, 0.36, 3.9, 0.4, 5.1, 1.2, 6, EYE],
+  calm: [0, EYE, 0.6, 0.6, 4.6, 0.6, 6, EYE],
+  pitch: [0, 0, 1.2, -52, 1.7, -26, 3.9, -30, 5.1, -34, 6, 0],
+  roll: [0, 0, 1.3, 15, 3.9, 11, 5.1, -6, 6, 0],
 };
+
+// ---------- layar judul dan hasil: astronotnya dari belakang, ngadep Bumi ----------
+let shot = null; // kameranya. null: dihitung lagi
+const aimTitle = () => (shot = null);
+const boxOf = (sel) => {
+  for (const el of document.querySelectorAll(sel)) {
+    const r = el.getBoundingClientRect();
+    if (r.width) return [r.left, r.top, r.right, r.bottom];
+  }
+  return [W * 0.1, H * 0.23, W * 0.6, H * 0.4];
+};
+function showcase(breath) {
+  const panel = phase === 'hasil' ? '#hasil' : '#judul',
+    { SPOT } = G,
+    foot = R.ground(S.map, SPOT.x, SPOT.z);
+  shot ??= frameTitle({
+    W,
+    H,
+    fov: NORMAL,
+    text: boxOf(`${panel} .langit`),
+    card: boxOf(`${panel} .kartu`),
+    earth: { az: G.EARTH_AZ, el: G.EARTH_EL },
+    spot: { x: SPOT.x - Math.sin(G.EARTH_AZ * D) * 0.2, y: foot, z: SPOT.z + Math.cos(G.EARTH_AZ * D) * 0.2 },
+    floor: (x, z) => R.ground(S.map, x, z),
+  });
+  yaw = homeYaw();
+  pitch = restPitch;
+  Object.assign(man, {
+    x: SPOT.x,
+    y: foot,
+    z: SPOT.z,
+    yaw: G.EARTH_AZ,
+    vx: 0,
+    vz: 0,
+    mode: 'main',
+    air: false,
+    duck: 0,
+    stow: 0,
+  });
+  man.knee = phase === 'hasil' && !S.end?.home ? 1 : 0; // nggak sempet pulang: tetap berlutut lihat Bumi
+  man.eye = EYE - 0.75 * man.knee;
+  man.look = 0;
+  man.nod = G.EARTH_EL;
+  man.back = 0.06;
+  man.inside = phase === 'turun' && (calm || clock > 0.8);
+  if (man.inside) {
+    Object.assign(view, { x: man.x, y: foot + EYE + breath * 0.004, z: man.z, yaw, pitch, roll: 0, shift: 0 });
+    view.fov = NORMAL * (0.9 + 0.1 * smooth(0.8, 1.35, clock));
+    return;
+  }
+  // mulai: kameranya terbang ke belakang helm, makin cepat, sambil ngadep ke helmnya
+  const t = phase === 'turun' ? clamp(clock / 0.78, 0, 1) : 0,
+    u = t ** 2.3,
+    w = smooth(0, 0.62, t),
+    to = (a, b, k = u) => a + (b - a) * k;
+  view.x = to(shot.x, man.x - Math.sin(yaw * D) * 0.62);
+  view.y = to(shot.y, foot + EYE + 0.05);
+  view.z = to(shot.z, man.z + Math.cos(yaw * D) * 0.62);
+  const hx = man.x - Math.sin(G.EARTH_AZ * D) * 0.1 - view.x,
+    hz = man.z + Math.cos(G.EARTH_AZ * D) * 0.1 - view.z,
+    hy = foot + 1.7 - view.y;
+  view.yaw = shot.yaw + short(R.bearing(hx, hz) - shot.yaw) * w;
+  view.pitch = to(shot.pitch, Math.atan2(hy, Math.hypot(hx, hz)) / D, w);
+  view.roll = 0;
+  view.fov = to(shot.fov, NORMAL);
+  view.shift = shot.shift * (1 - w);
+}
 function camera(dt, now) {
   view.fov = NORMAL + (focusFov() - NORMAL) * focus;
   const breath = calm ? 0 : Math.sin((now / 1000) * 1.45);
-  if (phase !== 'main' && phase !== 'jeda' && phase !== 'tamat') {
-    // judul dan hasil: dari teras. Turun: meluncur ke kaki tangga
-    const u = phase === 'turun' ? smooth(0, 1, clock / (calm ? 0.01 : 1.2)) : 0,
-      foot = S ? R.ground(S.map, 0, 0) : 0;
-    view.x = PORCH.x * (1 - u);
-    view.z = PORCH.z * (1 - u);
-    view.y = PORCH.y * (1 - u) + (foot + EYE) * u + breath * 0.004;
-    view.yaw = yaw = homeYaw();
-    view.pitch = pitch = wide + (restPitch - wide) * u;
-    view.roll = 0;
-    man.show = u > 0.6;
-    Object.assign(man, { x: 0, y: foot, z: 0, yaw, swing: 0, tuck: 0, lean: 0 });
-    return;
+  if (phase !== 'main' && phase !== 'jeda' && phase !== 'tamat') return showcase(breath);
+  const a = clamp(acc / STEP, 0, 1);
+  at.x = prev ? prev.x + (S.x - prev.x) * a : S.x;
+  at.z = prev ? prev.z + (S.z - prev.z) * a : S.z;
+  at.y = prev ? prev.alt + (S.alt - prev.alt) * a : S.alt;
+  const climbing = S.mode === 'naik' && !calm;
+  if (climbing) {
+    yaw += short(45 - yaw) * (1 - Math.exp(-dt * 6)); // ngadep tangga
+    pitch += (-12 - pitch) * (1 - Math.exp(-dt * 5)); // tangannya kelihatan
   }
-  const a = clamp(acc / STEP, 0, 1),
-    x = prev ? prev.x + (S.x - prev.x) * a : S.x,
-    z = prev ? prev.z + (S.z - prev.z) * a : S.z,
-    y = prev ? prev.alt + (S.alt - prev.alt) * a : S.alt,
-    v = Math.hypot(S.vx, S.vz),
-    walking = S.mode === 'main' && !S.air && v > 0.15;
+  const v = follow(man, S, at, yaw, phase === 'jeda' ? 0 : dt, calm ? null : G.LADDER),
+    { x, y, z } = man,
+    walking = man.go;
+  man.inside = true;
 
-  // langkah
-  if (walking && phase === 'main') {
-    const was = Math.floor(gait);
-    gait += (v * dt) / (v > 1.4 ? 1.05 : 0.6);
-    if (Math.floor(gait) !== was) {
-      side = -side;
-      G.footprint(x, z, R.bearing(S.vx, S.vz), side);
-    }
-  }
-  const u = gait - Math.floor(gait),
-    hop = v > 1.3 ? 0.075 * smooth(1.2, 1.9, v) : 0.016,
-    bob = walking && !calm ? hop * 4 * u * (1 - u) : 0;
-  dipV += (-dip * 130 - dipV * 15) * dt; // lutut nahan pas mendarat
-  dip += dipV * dt;
-
-  let h = EYE + bob + dip + breath * 0.004,
+  let h = EYE + (walking && !calm ? bob(man.gait, v) : 0) + man.dip * (calm ? 0.2 : 1) - 0.88 * man.duck,
     dp = 0,
-    dr = walking && !calm ? Math.sin(gait * Math.PI) * 0.45 : 0,
-    lean = 0;
+    dr = walking && !calm ? Math.sin(man.gait * Math.PI) * 0.45 : 0;
   if (S.mode === 'jatuh') {
     const t = C.fallTime - S.timer;
-    lean = key(t, [
-      [0, 0],
-      [1.29, 82],
-      [3.9, 78],
-      [6, 0],
-    ]);
-    if (calm)
-      h = key(t, [
-        [0, EYE],
-        [0.6, 0.6],
-        [4.6, 0.6],
-        [6, EYE],
-      ]);
+    if (calm) h = key(t, FALL.calm);
     else {
-      h =
-        t < 1.29
-          ? EYE - 0.81 * t * t
-          : key(t, [
-              [1.29, 0.35],
-              [1.6, 0.44],
-              [2, 0.36],
-              [3.9, 0.4],
-              [5.1, 1.2],
-              [6, EYE],
-            ]); // jatuhnya pelan, gravitasi Bulan
-      dp = key(t, [
-        [0, 0],
-        [1.2, -52],
-        [1.7, -26],
-        [3.9, -30],
-        [5.1, -34],
-        [6, 0],
-      ]);
-      dr =
-        fallRoll *
-        key(t, [
-          [0, 0],
-          [1.3, 15],
-          [3.9, 11],
-          [5.1, -6],
-          [6, 0],
-        ]);
+      h = t < 1.29 ? EYE - 0.81 * t * t : key(t, FALL.high); // jatuhnya pelan, gravitasi Bulan
+      dp = key(t, FALL.pitch);
+      dr = fallRoll * key(t, FALL.roll);
     }
   }
+  man.knee = 0;
   if (phase === 'tamat') {
     // oksigen habis: lutut jatuh, kepala nengok ke Bumi
     const k = calm ? 1 : smooth(0.2, 2.6, clock);
     h = EYE - 0.75 * k;
+    man.knee = k;
     yaw += short(G.EARTH_AZ - yaw) * (1 - Math.exp(-dt * 1.6));
     pitch += (G.EARTH_EL - 5 - pitch) * (1 - Math.exp(-dt * 1.6));
     dr *= 1 - k;
@@ -522,27 +529,19 @@ function camera(dt, now) {
       // udah di depan batunya: lihat batunya
       const dx = T.crater.spot.x - x,
         dz = T.crater.spot.z - z,
-        d = Math.max(0.6, Math.hypot(dx, dz));
-      pitch += (-Math.atan(1.6 / d) / D + 5 - pitch) * k;
+        d = Math.max(0.3, Math.hypot(dx, dz));
+      pitch += (-Math.atan((h - 0.1) / d) / D + 5 - pitch) * k;
       yaw += short(R.bearing(dx, dz) - yaw) * k;
     } else pitch += ((v > 0.4 ? -5 - 6 * smooth(0.9, 1.9, v) : still > 0.9 && !gazing ? restPitch : pitch) - pitch) * k;
   }
   focus += ((wantFocus ? 1 : 0) - focus) * (1 - Math.exp(-dt * 6.5));
   if (!wantFocus && focus < 0.001) focus = 0;
 
+  man.eye = h;
+  h += breath * 0.004;
   Object.assign(view, { x, y: y + h, z, yaw, pitch: pitch + dp + breath * 0.1 * (1 - focus * 0.8), roll: dr });
-  const heading =
-    v > 0.3 ? yaw : man.yaw + short(yaw - man.yaw) * (Math.abs(short(yaw - man.yaw)) > 28 ? 1 - Math.exp(-dt * 6) : 0);
-  Object.assign(man, {
-    x,
-    y,
-    z,
-    yaw: heading,
-    show: true,
-    lean,
-    swing: walking ? Math.sin(gait * Math.PI) * clamp(v / 1.6, 0.4, 1) : man.swing * Math.exp(-dt * 8),
-    tuck: S.air ? Math.min(1, man.tuck + dt * 5) : man.tuck * Math.exp(-dt * 9),
-  });
+  man.nod = clamp(view.pitch, -50, 45);
+  man.back = 0.06 + 0.12 * smooth(-30, -66, view.pitch); // nunduk lihat kaki: pinggulnya mundur
 }
 
 // ---------- tulisan di layar ----------
@@ -687,9 +686,7 @@ function hud(now) {
 function react() {
   for (const e of S.events) {
     if (e.type === 'mendarat') {
-      dipV -= calm ? 0.2 : 0.9 * e.v;
-      G.footprint(S.x, S.z, yaw, -1);
-      G.footprint(S.x, S.z, yaw, 1);
+      navigator.vibrate?.(12);
     } else if (e.type === 'jatuh') {
       fallRoll = Math.random() < 0.5 ? -1 : 1;
       if (wantFocus) setFocus(false);
@@ -750,9 +747,13 @@ const CAUSE = {
 function newMap(n) {
   seed = n;
   S = R.newRound(R.makeMap(seed), santai);
+  Object.assign(S, G.SPOT);
+  S.alt = R.ground(S.map, S.x, S.z);
   G.load(S.map);
+  Object.assign(man, newMan(), { x: S.x, y: S.alt, z: S.z, sx: S.x, sz: S.z });
+  aimTitle();
   prev = null;
-  acc = gait = dip = dipV = still = focus = 0;
+  acc = still = focus = 0;
   wantFocus = gazing = false;
   aim = back = null;
   Object.assign(scope, { on: false, k: 0 });
@@ -802,6 +803,7 @@ function title() {
     setMode(true);
   }
   setPhase('judul');
+  aimTitle();
 }
 function pause() {
   Object.assign(scope, { on: false, k: 0 });
@@ -859,6 +861,7 @@ function result() {
     row('Paling jauh', metres(e.far)) +
     row('Jatuh', e.falls ? `${e.falls} kali` : 'nggak pernah');
   setPhase('hasil');
+  aimTitle();
 }
 // tombol cuma jalan kalau pencetannya mulai di tombol itu, dan nggak langsung pas panelnya baru muncul
 const tap = (id, fn, wait = 0.6) => {
@@ -892,13 +895,18 @@ const fresh = () => Math.floor(Math.random() * 1e9) + 1;
 function tick(dt, now, paint = true) {
   clock += dt;
   if (where === 'stasiun' && St?.ready()) return orbitTick(dt, paint);
-  if (phase === 'turun' && clock > (calm ? 0.05 : 1.2)) begin();
+  if (phase === 'turun' && clock > (calm ? 0.05 : 1.35)) begin();
   if (phase === 'main') {
     const c = controls();
     if (c.go || c.turn) {
       if (wantFocus && c.go) setFocus(false);
       if ($('stik').classList.contains('contoh')) $('stik').className = stick.id === null ? '' : 'ada';
-      if (S.far > 1.5 && told.has('mulai') && $('petunjuk').textContent.startsWith('Tahan di sini')) untip();
+      if (
+        Math.hypot(S.x - G.SPOT.x, S.z - G.SPOT.z) > 1.5 &&
+        told.has('mulai') &&
+        $('petunjuk').textContent.startsWith('Tahan di sini')
+      )
+        untip();
     }
     if (S.mode === 'main') yaw += c.turn * dt;
     acc += dt;
@@ -914,7 +922,9 @@ function tick(dt, now, paint = true) {
     $('helm').style.setProperty('--gelap', smooth(2.2, 4.2, clock));
     if (clock > 4.4) result();
   } else if (phase === 'main')
-    $('helm').style.setProperty('--gelap', S.mode === 'naik' ? smooth(0, 0.7, 1 - S.timer / C.climbTime) : 0);
+    $('helm').style.setProperty('--gelap', S.mode === 'naik' ? smooth(0.45, 0.88, 1 - S.timer / C.climbTime) : 0);
+  else if (phase === 'turun')
+    $('helm').style.setProperty('--gelap', calm ? 0 : clock < 0.8 ? smooth(0.52, 0.76, clock) : 1 - smooth(0.86, 1.3, clock));
   else if (phase === 'hasil') $('helm').style.setProperty('--gelap', 1 - smooth(0, 1.1, clock));
   camera(dt, now);
   G.place(view, man, dt, now);
@@ -966,6 +976,7 @@ if (window.__uji)
     load: (n) => (newMap(n), brief(), setPhase('judul')),
     mode: setMode,
     time: (w) => setTime((pick = w)),
+    man,
     put: (o) => (Object.assign(S, o), (prev = null)),
     look: (o) => {
       if ('yaw' in o) yaw = o.yaw;
@@ -981,3 +992,6 @@ if (window.__uji)
     },
   });
 else requestAnimationFrame(loop);
+// modelnya dimuat habis gambar pertama. Kalau gagal, mainnya tetap jalan
+requestAnimationFrame(() => setTimeout(() => G.astronaut.load(G.wake), 0));
+document.fonts?.ready.then(aimTitle); // hurufnya ganti, kotak tulisannya ikut berubah
