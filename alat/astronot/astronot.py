@@ -11,6 +11,7 @@ DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
+    os.makedirs(DIR + '/tmp', exist_ok=True)
     if not os.path.isdir(DIR + '/node_modules/meshoptimizer'):
         subprocess.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=DIR, check=True)
     for berkas, *isi in (['rakit.py'], ['panggang.py', '2'], ['glb.py'], ['uji/potret3.py', 'lembar', 'pose']):
